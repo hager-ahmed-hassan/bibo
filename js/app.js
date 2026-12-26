@@ -1217,6 +1217,7 @@ async function render() {
   else if (base === "kids") html = views.kids(param);
   else html = (views[base] || views.today)();
   appEl.innerHTML = shell(html);
+  fixLatinDir(appEl);
   if (Date.now() < clapUntil) bearClap();
   if (Date.now() < cheerUntil && cheerText) {
     const bub = document.querySelector(".bear-bubble p, .mascot-bubble p");
@@ -1250,6 +1251,21 @@ document.addEventListener("keydown", (e) => {
     render();
   }
 });
+
+/* كل نص إنجليزي لازم يتقري من الشمال — بنظبط اتجاهه وقت الرسم */
+function fixLatinDir(root) {
+  const scope = root || document;
+  const els = scope.querySelectorAll ? scope.querySelectorAll("*") : [];
+  for (const el of els) {
+    if (el.children.length) continue;
+    if (el.hasAttribute("dir")) continue;
+    const t = (el.textContent || "").trim();
+    if (t.length < 2) continue;
+    if (/[\u0600-\u06FF]/.test(t)) continue;
+    if (!/[A-Za-z]/.test(t)) continue;
+    el.setAttribute("dir", "auto");
+  }
+}
 
 function toast(msg) {
   let el = document.querySelector(".toast");
