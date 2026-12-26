@@ -27,7 +27,8 @@ function emptyState() {
     challenge: { date: null, done: false },
     quizzes: {},
     kids: { age: "6-8" },
-    settings: { rate: 1, bearName: "" },
+    settings: { rate: 1, bearName: "", sound: true },
+    notes: {},
     cups: { counts: { beginner: 0, intermediate: 0, fluency: 0 }, log: [], lastKey: "" }
   };
 }
@@ -69,8 +70,9 @@ export function createStore(adapter) {
     state.quizzes = state.quizzes || {};
     state.challenge = Object.assign({ date: null, done: false }, state.challenge || {});
     state.points = state.points || 0;
-    state.settings = Object.assign({ rate: 1, bearName: "" }, state.settings || {});
+    state.settings = Object.assign({ rate: 1, bearName: "", sound: true }, state.settings || {});
     state.kids = Object.assign({ age: "6-8" }, state.kids || {});
+    state.notes = state.notes || {};
     state.cups = Object.assign({ counts: {}, log: [], lastKey: "" }, state.cups || {});
     state.cups.counts = Object.assign({ beginner: 0, intermediate: 0, fluency: 0 }, state.cups.counts || {});
     if (!Array.isArray(state.cups.log)) state.cups.log = [];
@@ -91,6 +93,8 @@ export function createStore(adapter) {
     async setKidsAge(age) { state.kids.age = age; await persist(); },
     async setBearName(name) { state.settings.bearName = name || ""; await persist(); },
     async resetBearName() { state.settings.bearName = ""; await persist(); },
+    async setSound(on) { state.settings.sound = Boolean(on); await persist(); },
+    soundOn() { return state.settings.sound !== false; },
 
     isDone(itemId) { return Boolean(state.done[itemId]); },
 
@@ -191,6 +195,16 @@ export function createStore(adapter) {
     async setMeaning(word, meaning) {
       const key = word.toLowerCase();
       if (state.vocab[key]) { state.vocab[key].ar = meaning; await persist(); }
+    },
+
+    /* ---------- دفتر الكتابة ---------- */
+    getNote(id) { return state.notes[id] || null; },
+    async saveNote(id, text) {
+      const clean = String(text || "").trim();
+      if (!clean) { delete state.notes[id]; await persist(); return null; }
+      state.notes[id] = { text: clean, at: new Date().toISOString() };
+      await persist();
+      return state.notes[id];
     },
 
     /* ---------- الكاسات ---------- */

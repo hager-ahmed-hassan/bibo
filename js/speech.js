@@ -1,9 +1,30 @@
 /* الصوت: نطق (TTS) وتعرّف على الكلام (ASR) — مع بدائل واضحة لو المتصفح مش داعم. */
 
+let soundOn = true;
+export function setSoundEnabled(v) {
+  soundOn = Boolean(v);
+  if (!soundOn && typeof window !== "undefined" && "speechSynthesis" in window) {
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+  }
+}
+export function soundEnabled() { return soundOn; }
+
 export const tts = {
+  _unlocked: false,
   get supported() { return typeof window !== "undefined" && "speechSynthesis" in window; },
+  /* فتح الصوت على الموبايل: لازم أول ضغطة من المستخدم */
+  unlock() {
+    if (!this.supported || this._unlocked) return;
+    try {
+      const u = new SpeechSynthesisUtterance(" ");
+      u.volume = 0;
+      u.lang = "en-US";
+      window.speechSynthesis.speak(u);
+      this._unlocked = true;
+    } catch (e) {}
+  },
   speak(text, opts = {}) {
-    if (!this.supported) return false;
+    if (!this.supported || !soundOn) return false;
     try {
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
@@ -86,6 +107,7 @@ export function compareSpeech(target, spoken) {
 export const chime = {
   ctx: null,
   play(kind = "poke", volume = 0.055) {
+    if (!soundOn) return false;
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return false;

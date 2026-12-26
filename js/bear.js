@@ -1,6 +1,8 @@
 /* الدب: رسمة SVG واحدة بتتغير بالحجم والحالة والمرحلة.
    المرحلة بتكبر مع التقدم: 0 صغير، 1 وسط، 2 كبير.
-   فيه تدرجات وظل وإضاءة عشان يبان مجسّم مش مسطح. */
+   فيه تدرجات وظل وإضاءة عشان يبان مجسّم مش مسطح.
+   الجسم كامل (راس + جسم + دراعين + رجلين) عشان يقدر يسقّف ويشاور،
+   والحركة كلها CSS على مجموعات الـ SVG — مفيش صور ولا مكتبات. */
 
 let uid = 0;
 
@@ -10,13 +12,14 @@ export function bearStage(doneCount) {
   return 0;
 }
 
-export function bearSVG({ size = 72, mood = "idle", stage = 0 } = {}) {
+export function bearSVG({ size = 72, mood = "idle", stage = 0, part = "full" } = {}) {
   const id = "bear" + (++uid);
   const fur = `${id}fur`;
   const furDark = `${id}furDark`;
   const inner = `${id}inner`;
   const muzzle = `${id}muzzle`;
   const shadow = `${id}shadow`;
+  const belly = `${id}belly`;
 
   const sad = mood === "sad";
   const eyeL = mood === "idle"
@@ -44,8 +47,7 @@ export function bearSVG({ size = 72, mood = "idle", stage = 0 } = {}) {
     ? `<g><circle cx="20" cy="84" r="8" fill="#f2b544"/><path d="M16.6 84 l2.6 2.8 4.6 -5.4" stroke="#7a4b12" stroke-width="2" fill="none" stroke-linecap="round"/></g>`
     : "";
 
-  return `<svg class="bear bear-${mood}" viewBox="0 0 100 100" width="${size}" height="${size}" role="img" aria-label="بيبو">
-    <defs>
+  const defs = `<defs>
       <radialGradient id="${fur}" cx="34%" cy="24%" r="78%">
         <stop offset="0%" stop-color="#f4c088"/>
         <stop offset="55%" stop-color="#dfa26a"/>
@@ -63,13 +65,18 @@ export function bearSVG({ size = 72, mood = "idle", stage = 0 } = {}) {
         <stop offset="0%" stop-color="#fff0dc"/>
         <stop offset="100%" stop-color="#f2d2b0"/>
       </radialGradient>
+      <radialGradient id="${belly}" cx="45%" cy="35%" r="72%">
+        <stop offset="0%" stop-color="#ffe9d2"/>
+        <stop offset="100%" stop-color="#eec4a0"/>
+      </radialGradient>
       <radialGradient id="${shadow}" cx="50%" cy="50%" r="50%">
         <stop offset="0%" stop-color="#7a4b12" stop-opacity=".22"/>
         <stop offset="100%" stop-color="#7a4b12" stop-opacity="0"/>
       </radialGradient>
-    </defs>
-    <ellipse cx="50" cy="95" rx="30" ry="7" fill="url(#${shadow})"/>
-    <g>
+    </defs>`;
+
+  /* الوش نفسه زي ما هو — بيتحط جوه مجموعة الراس */
+  const head = `
       <circle cx="24" cy="23" r="13" fill="url(#${furDark})"/>
       <circle cx="76" cy="23" r="13" fill="url(#${furDark})"/>
       <circle cx="24" cy="23" r="6.5" fill="url(#${inner})"/>
@@ -86,7 +93,56 @@ export function bearSVG({ size = 72, mood = "idle", stage = 0 } = {}) {
       <ellipse cx="30" cy="60" rx="5.4" ry="3.6" fill="#e58f83" opacity="${sad ? ".18" : ".45"}"/>
       <ellipse cx="70" cy="60" rx="5.4" ry="3.6" fill="#e58f83" opacity="${sad ? ".18" : ".45"}"/>
       ${sad ? `<path d="M62 52 q2 5 0 7 q-3 -2 0 -7" fill="#8ec8e8" opacity=".85"/>` : ""}
-      ${badge}${sparkles}
+      ${badge}${sparkles}`;
+
+  /* نسخة الراس بس — للشعار الصغير في الهيدر */
+  if (part === "head") {
+    return `<svg class="bear bear-${mood} bear-part-head" viewBox="0 0 100 100" width="${size}" height="${size}" role="img" aria-label="بيبو">
+    ${defs}
+    <ellipse cx="50" cy="95" rx="30" ry="7" fill="url(#${shadow})"/>
+    <g class="bear-head">${head}
+    </g>
+  </svg>`;
+  }
+
+  const height = Math.round(size * 170 / 120);
+  return `<svg class="bear bear-${mood} bear-full" viewBox="0 0 120 170" width="${size}" height="${height}" role="img" aria-label="بيبو">
+    ${defs}
+    <ellipse cx="60" cy="166" rx="34" ry="6" fill="url(#${shadow})"/>
+
+    <g class="bear-leg bear-leg-l">
+      <rect x="44" y="136" width="14" height="26" rx="7" fill="url(#${furDark})"/>
+      <ellipse cx="51" cy="160" rx="12.5" ry="7" fill="url(#${fur})"/>
+      <ellipse cx="51" cy="159" rx="7" ry="4" fill="url(#${inner})" opacity=".9"/>
+    </g>
+    <g class="bear-leg bear-leg-r">
+      <rect x="62" y="136" width="14" height="26" rx="7" fill="url(#${furDark})"/>
+      <ellipse cx="69" cy="160" rx="12.5" ry="7" fill="url(#${fur})"/>
+      <ellipse cx="69" cy="159" rx="7" ry="4" fill="url(#${inner})" opacity=".9"/>
+    </g>
+
+    <g class="bear-body">
+      <ellipse cx="60" cy="112" rx="31" ry="35" fill="url(#${fur})"/>
+      <ellipse cx="60" cy="112" rx="31" ry="35" fill="none" stroke="#a9693c" stroke-opacity=".22" stroke-width="1"/>
+      <ellipse cx="60" cy="118" rx="19" ry="24" fill="url(#${belly})" opacity=".95"/>
+      <ellipse cx="47" cy="92" rx="9" ry="6" fill="#fff" opacity=".18"/>
+      <path d="M30 128 a31 35 0 0 0 60 0 q-30 16 -60 0z" fill="#8a5227" opacity=".08"/>
+    </g>
+
+    <g class="bear-arm bear-arm-l">
+      <rect x="20" y="88" width="13.5" height="32" rx="6.7" fill="url(#${furDark})"/>
+      <circle cx="26.7" cy="121" r="8" fill="url(#${fur})"/>
+      <circle cx="26.7" cy="121" r="4.4" fill="url(#${inner})" opacity=".75"/>
+    </g>
+    <g class="bear-arm bear-arm-r">
+      <rect x="86.5" y="88" width="13.5" height="32" rx="6.7" fill="url(#${furDark})"/>
+      <circle cx="93.3" cy="121" r="8" fill="url(#${fur})"/>
+      <circle cx="93.3" cy="121" r="4.4" fill="url(#${inner})" opacity=".75"/>
+    </g>
+
+    <g class="bear-head-wrap" transform="translate(16,2) scale(0.88)">
+      <g class="bear-head">${head}
+      </g>
     </g>
   </svg>`;
 }

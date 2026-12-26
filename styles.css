@@ -668,3 +668,65 @@ a.kid-card:active { transform: scale(.985); }
 .ks-emoji { font-size: 24px; }
 .kid-story-lines { display: grid; gap: 6px; margin-top: 10px; }
 .kid-story-lines .kid-sentence { text-align: left; }
+
+/* دفتر الكتابة */
+.write-box { margin-top: 10px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; }
+.write-label { display: block; font-size: 12px; font-weight: 800; color: var(--muted); margin-bottom: 6px; }
+.write-area {
+  width: 100%; min-height: 108px; border-radius: 12px; border: 1px solid var(--border);
+  background: #fff; padding: 10px 12px; font-family: inherit; font-size: 16px; line-height: 1.7;
+  color: var(--text); resize: vertical; scroll-margin-top: 90px; scroll-margin-bottom: 160px;
+}
+.write-area:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.write-actions { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+body.kids-mode .write-box { background: #fffaf0; border-color: #f3e3c8; }
+body.kids-mode .write-area { min-height: 132px; border-color: #f0dcbc; border-radius: 16px; }
+body.kids-mode .write-label { color: #97764a; font-size: 13px; }
+body.kids-mode .write-actions .btn { min-height: 44px; }
+.kid-write { background: #fff; border: 1px solid #f3e3c8; border-radius: 20px; padding: 12px 14px; }
+.kid-write p { font-size: 14px; color: #4a3417; }
+.kid-write small { display: block; margin-bottom: 6px; font-size: 12px; color: #97764a; }
+
+/* ---------------- الدب الكامل: وضعيات وحركات ---------------- */
+.bear-full { overflow: visible; }
+.bear-arm, .bear-leg, .bear-head, .bear-body { transform-box: fill-box; }
+.bear-arm-l { transform-origin: 92% 6%; }
+.bear-arm-r { transform-origin: 8% 6%; }
+.bear-head { transform-origin: 50% 88%; }
+.bear-body { transform-origin: 50% 100%; }
+.bear-leg-l, .bear-leg-r { transform-origin: 50% 12%; }
+
+/* وضعية الحزن: راس مايل ودراعين مرخية */
+.bear-sad .bear-head { transform: rotate(3deg) translateY(1.5px); }
+.bear-sad .bear-arm-l { transform: rotate(-7deg); }
+.bear-sad .bear-arm-r { transform: rotate(7deg); }
+.bear-sad .bear-body { transform: scaleY(.985); }
+
+/* تصفيق: دراعين مع بعض وبره مرتين + نطة صغيرة */
+.bear.clap { animation: bearHop .5s ease-in-out; }
+.bear.clap .bear-arm-l { animation: bearClapL .5s ease-in-out; }
+.bear.clap .bear-arm-r { animation: bearClapR .5s ease-in-out; }
+@keyframes bearClapL { 0%,100%{transform:rotate(0)} 22%{transform:rotate(-52deg)} 46%{transform:rotate(-14deg)} 72%{transform:rotate(-52deg)} }
+@keyframes bearClapR { 0%,100%{transform:rotate(0)} 22%{transform:rotate(52deg)} 46%{transform:rotate(14deg)} 72%{transform:rotate(52deg)} }
+@keyframes bearHop { 0%,100%{transform:translateY(0)} 40%{transform:translateY(-5px)} }
+
+/* تلوّح لما تدوسي عليه */
+.bear.poked .bear-arm-r { animation: bearWave .65s ease-in-out; }
+@keyframes bearWave { 0%,100%{transform:rotate(0)} 25%{transform:rotate(-30deg)} 55%{transform:rotate(-8deg)} 80%{transform:rotate(-26deg)} }
+
+/* بتتكلم: راس بتوافق ودراع بتشاور */
+.bear.talking .bear-head { animation: bearNod 1.5s ease-in-out; }
+.bear.talking .bear-arm-l { animation: bearPoint 1.5s ease-in-out; }
+@keyframes bearNod { 0%,100%{transform:rotate(0)} 30%{transform:rotate(-3deg)} 65%{transform:rotate(2deg)} }
+@keyframes bearPoint { 0%,100%{transform:rotate(0)} 40%{transform:rotate(-14deg)} 70%{transform:rotate(-4deg)} }
+
+@media (prefers-reduced-motion: reduce) {
+  .bear, .bear * { animation: none !important; transition: none !important; }
+}
+
+/* دب صغير في هيدر الصفحات */
+.mini-bear { display: inline-flex; flex: 0 0 auto; align-self: flex-start; }
+.mini-bear .bear { display: block; }
+
+.sound-card strong { display: block; margin-bottom: 4px; }
+.sound-card p { margin-bottom: 10px; }

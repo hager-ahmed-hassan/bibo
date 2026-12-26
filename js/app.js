@@ -3,7 +3,7 @@ import { SKILLS, LEVELS, ROADMAP, SHOWS, SHOWS_NOTE, SENTENCES, GLOSSARY, TEST, 
 import { buildStageQuiz, quizVerdict } from "./quiz.js";
 import { BRAND } from "./brand.js";
 import { bearSVG, bearStage } from "./bear.js";
-import { tts, asr, compareSpeech, chime } from "./speech.js";
+import { tts, asr, compareSpeech, chime, setSoundEnabled } from "./speech.js";
 import { placeCups, cupSVG, cupAt, daysToNextCup, cupLabel, TIERS, CUP_TOTAL } from "./cups.js";
 
 const appEl = document.getElementById("app");
@@ -49,6 +49,7 @@ const BEAR_LINES = {
     day: ["That is the whole day. Well done.", "All three done. That counts.", "Good day's work."],
     streak: ["A few days in a row now. That is how it sticks.", "The streak is growing. Quietly, steadily."],
     cup: ["A full week, seven days running. Quietly proud of you.", "That is a week of showing up. It counts.", "Seven days. This is how it turns into a habit."],
+    write: ["Saved. Writing is where you find out what you actually know.", "That is in your notebook now. Keep it.", "Good. Written words stay longer than read ones."],
     sad: ["وحشتني… فينك؟", "افتقدتك الفترة اللي فاتت.", "وحشتني. نكمل من هنا؟"]
   },
   kids: {
@@ -57,6 +58,7 @@ const BEAR_LINES = {
     day: ["Yay! You did it!", "Amazing. The whole day is done.", "See you tomorrow!"],
     streak: ["You are on a roll!"],
     cup: ["Wow! A new cup!", "Yay! Seven days! Here is a cup for you!"],
+    write: ["Wow! You wrote that yourself!", "That is your writing. I am keeping it safe.", "Bravo! Every word you write makes the next one easier."],
     sad: ["وحشتني… فينك؟", "افتقدتك الفترة اللي فاتت."]
   }
 };
@@ -69,14 +71,68 @@ function pickLine(pool, key) {
   return line;
 }
 
+function miniBear(size = 46) {
+  return `<span class="mini-bear" aria-hidden="true">${bearSVG({ size, mood: "idle", stage: 1 })}</span>`;
+}
+
+/* كلام تشجيع قصير بالإنجليزي — بيتقال بصوت مع التصفيقة */
+const CHEERS = ["Bravo!", "Well done!", "Nice!", "You did it!", "Perfect!", "That's right!", "Great job!", "Yes!"];
+let lastCheer = "";
+
+function pickCheer() {
+  let line = CHEERS[Math.floor(Math.random() * CHEERS.length)];
+  if (CHEERS.length > 1 && line === lastCheer) line = CHEERS[(CHEERS.indexOf(line) + 1) % CHEERS.length];
+  lastCheer = line;
+  return line;
+}
+
+let cheerUntil = 0;
+let cheerText = "";
+
+function cheer(scope) {
+  bearClap(scope);
+  const line = pickCheer();
+  cheerText = line;
+  cheerUntil = Date.now() + 1800;
+  const said = tts.speak(line, { lang: "en-US", rate: 0.95, pitch: 1.05 });
+  if (!said) chime.play("task", 0.05);
+  const bubble = document.querySelector(".bear-bubble p, .mascot-bubble p");
+  if (bubble) bubble.textContent = line;
+  else toast(line);
+}
+
+let clapUntil = 0;
+
+/* تصفيقة سريعة لأي إجابة صح — بتشتغل على أي دب جسمه كامل ظاهر */
+function bearClap(scope) {
+  clapUntil = Date.now() + 560;
+  let el = null;
+  if (scope && scope.querySelector) el = scope.querySelector(".bear-full");
+  if (!el) {
+    const all = [...document.querySelectorAll(".bear-full")];
+    el = all.find(n => n.getBoundingClientRect().width > 0) || all[0] || null;
+  }
+  if (!el) return;
+  el.classList.remove("clap");
+  void el.getBoundingClientRect();
+  el.classList.add("clap");
+  clearTimeout(el._clapT);
+  el._clapT = setTimeout(() => el.classList.remove("clap"), 560);
+}
+
 function bearSay(kind, el) {
   const kids = document.body.classList.contains("kids-mode");
   const pool = kids ? BEAR_LINES.kids : BEAR_LINES.adult;
   const line = pickLine(pool, kind);
   const target = el || document.querySelector(".mascot-bear") || document.querySelector(".brand-bear");
+  const bearEl = target ? target.querySelector(".bear") || target : null;
   if (target) {
     target.classList.add("poked");
     setTimeout(() => target.classList.remove("poked"), kids ? 700 : 420);
+  }
+  if (bearEl) {
+    bearEl.classList.add("talking");
+    setTimeout(() => bearEl.classList.remove("talking"), 1500);
   }
   const rang = chime.play(kind === "sad" ? "poke" : kind, kids ? 0.06 : 0.032);
   if (tts.supported) {
@@ -244,6 +300,7 @@ views.today = () => {
           </div>
           <h3>${it.title}</h3>
           <p class="task-do">${it.task}</p>
+          ${WRITE_SKILLS.includes(it.skill) ? writeField(it.id) : ""}
           <div class="task-actions">
             <button class="check ${done ? "on" : ""}" data-daily="${it.id}" aria-label="خلصتها">
               <span>${done ? "✓" : ""}</span> ${done ? "خلصتها" : "علّميها كخلاص"}
@@ -281,6 +338,23 @@ views.today = () => {
     </div>
   </section>`;
 };
+
+const WRITE_SKILLS = ["writing", "spelling"];
+
+function writeField(id, opts = {}) {
+  const { kids = false, placeholder = "" } = opts;
+  const note = store.getNote(id);
+  const words = note && note.text ? note.text.trim().split(/\s+/).filter(Boolean).length : 0;
+  return `<div class="write-box">
+    <label class="write-label" for="w-${esc(id)}">${kids ? "اكتبي هنا" : "دفترك"}</label>
+    <textarea id="w-${esc(id)}" class="write-area" data-write="${esc(id)}" rows="4" enterkeyhint="done"
+      placeholder="${esc(placeholder || (kids ? "اكتبي اللي عايزاه…" : "اكتبي هنا — الجمل بتاعتك"))}">${esc(note ? note.text : "")}</textarea>
+    <div class="write-actions">
+      <button class="btn ${kids ? "primary" : "ghost"} sm" data-write-save="${esc(id)}">${kids ? "خلّصت ✓" : "حفظ في الدفتر"}</button>
+      <span class="muted small" data-writesaved>${note && note.text ? `اتحفظ · ${ar(words)} كلمة` : (kids ? "اكتبي ولو كلمة واحدة" : "الكتابة بتتحفظ على الجهاز")}</span>
+    </div>
+  </div>`;
+}
 
 function cupsEntry() {
   const count = store.cupCount();
@@ -437,6 +511,7 @@ views.roadmap = () => {
                   <h3>${it.title}</h3>
                   <p class="item-desc">${it.desc}</p>
                   <p class="item-task">${it.task}</p>
+                  ${WRITE_SKILLS.includes(it.skill) ? writeField(it.id) : ""}
                   ${it.url ? `<a class="link-src" href="${it.url}" target="_blank" rel="noopener">${it.source} ↗</a>` : ""}
                 </div>
               </article>`;
@@ -500,7 +575,7 @@ views.read = () => {
 
   return `
   <section class="read">
-    <div class="page-head"><div><h1>قراءة بصوت عالي</h1><p class="muted">اقرئي الجملة، والموقع يقولك الكلمات اللي مش واضحة</p></div></div>
+    <div class="page-head"><div><h1>قراءة بصوت عالي</h1><p class="muted">اقرئي الجملة، والموقع يقولك الكلمات اللي مش واضحة</p></div>${miniBear(44)}</div>
 
     <div class="chips">
       ${list.map((_, i) => `<button class="chip ${i === readIdx % list.length ? "on" : ""}" data-sentence="${i}">${i + 1}</button>`).join("")}
@@ -649,6 +724,7 @@ views.test = () => {
   <section class="test">
     <div class="page-head">
       <div><h1>اختبار سريع</h1><p class="muted">سؤال ${ar(testIdx + 1)} من ${ar(TEST.length)}</p></div>
+      ${miniBear(42)}
       <button class="icon-btn" data-canceltest aria-label="إلغاء الاختبار">✕</button>
     </div>
     <div class="bar"><span style="width:${Math.round((testIdx / TEST.length) * 100)}%"></span></div>
@@ -768,7 +844,11 @@ function kidSectionBody(age, sub, data) {
   }
   if (sub === "writing") {
     return `<h2 class="kid-h">اكتبي</h2>
-      <div class="kid-writes">${data.writing.map(w => `<div class="kid-write"><p>${esc(w.prompt)}</p><small class="muted">${esc(w.hint)}</small></div>`).join("")}</div>`;
+      <div class="kid-writes">${data.writing.map((w, i) => `<div class="kid-write">
+        <p>${esc(w.prompt)}</p>
+        <small class="muted">${esc(w.hint)}</small>
+        ${writeField(`kids-${age}-w${i}`, { kids: true, placeholder: "اكتبي جملتك هنا…" })}
+      </div>`).join("")}</div>`;
   }
   if (sub === "game") {
     return `${kidBearGame(age)}
@@ -834,7 +914,7 @@ views.challenge = () => {
   }
   return `
   <section class="challenge">
-    <div class="page-head"><div><h1>تحدي النهاردة</h1><p class="muted">${ch.title} · ٥ دقايق</p></div></div>
+    <div class="page-head"><div><h1>تحدي النهاردة</h1><p class="muted">${ch.title} · ٥ دقايق</p></div>${miniBear(44)}</div>
     <div class="card qcard">
       ${ch.audio ? `<button class="btn ghost sm" data-speak="${esc(ch.audio)}">🔊 اسمعيها</button>` : ""}
       <p class="qtext ${ch.ltr ? "ltr" : ""}">${esc(ch.prompt)}</p>
@@ -891,6 +971,7 @@ views.quiz = (stageId) => {
   <section class="quiz">
     <div class="page-head">
       <div><h1>${stage.title}</h1><p class="muted">سؤال ${ar(quizState.idx + 1)} من ${ar(qz.questions.length)}</p></div>
+      ${miniBear(42)}
       <button class="icon-btn" data-go="roadmap" aria-label="خروج من الامتحان">✕</button>
     </div>
     <div class="bar"><span style="width:${Math.round((quizState.idx / qz.questions.length) * 100)}%"></span></div>
@@ -924,6 +1005,12 @@ views.settings = () => `
       <p class="muted small">الاسم بيظهر في كل مكان بيتكلم فيه الدب.</p>
     </div>
 
+    <div class="card sound-card">
+      <strong>الصوت</strong>
+      <p class="muted small">كلام الدب بالإنجليزي والنغمات الصغيرة. لو قفلتيه، كل حاجة تفضل مكتوبة على الشاشة.</p>
+      <button class="btn ghost" data-soundtoggle>${store.soundOn() ? "الصوت شغال ✓ — اقفليه" : "الصوت مقفول — شغّليه"}</button>
+    </div>
+
     <div class="card danger-card">
       <strong>مسح كل التقدم</strong>
       <p class="muted small">المهام والكاسات والكلمات والنقط هتتمسح من الجهاز. اسم الدب بيفضل زي ما هو.</p>
@@ -945,7 +1032,7 @@ function shell(html) {
   <header class="app-header">
     <div class="header-inner">
       <a class="brand" href="#/today">
-        <span class="brand-bear" data-bearpoke="header">${bearSVG({ size: 46, mood: "idle", stage: bearStage(Object.keys(s.done).length) })}</span>
+        <span class="brand-bear" data-bearpoke="header">${bearSVG({ size: 46, mood: "idle", stage: bearStage(Object.keys(s.done).length), part: "head" })}</span>
         <span class="brand-text"><strong>${BRAND.appName}</strong><span>${BRAND.tagline}</span></span>
       </a>
       <div class="header-actions">
@@ -973,9 +1060,24 @@ async function render() {
   else if (base === "kids") html = views.kids(param);
   else html = (views[base] || views.today)();
   appEl.innerHTML = shell(html);
+  if (Date.now() < clapUntil) bearClap();
+  if (Date.now() < cheerUntil && cheerText) {
+    const bub = document.querySelector(".bear-bubble p, .mascot-bubble p");
+    if (bub) bub.textContent = cheerText;
+  }
 }
 
 /* Escape يقفل أي حاجة مفتوحة فوق الصفحة */
+/* أول ضغطة من المستخدم بتفتح الصوت على الموبايل */
+document.addEventListener("pointerdown", () => tts.unlock(), { once: true, capture: true });
+document.addEventListener("keydown", () => tts.unlock(), { once: true, capture: true });
+
+document.addEventListener("focusin", (e) => {
+  if (e.target && e.target.matches && e.target.matches(".write-area")) {
+    setTimeout(() => { try { e.target.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (err) {} }, 250);
+  }
+});
+
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" && e.key !== "Esc") return;
   const sheet = document.querySelector(".sheet");
@@ -1076,6 +1178,16 @@ document.addEventListener("click", async (e) => {
   const cupClose = closest("[data-cupclose]");
   if (cupClose) { cupClose.closest(".cup-modal")?.remove(); return; }
 
+  if (closest("[data-soundtoggle]")) {
+    const on = !store.soundOn();
+    await store.setSound(on);
+    setSoundEnabled(on);
+    render();
+    toast(on ? "الصوت شغال." : "الصوت مقفول. كل حاجة هتفضل مكتوبة.");
+    if (on) { tts.unlock(); bearSay("poke"); }
+    return;
+  }
+
   const resetAll = closest("[data-resetall]");
   if (resetAll) {
     if (!window.confirm("هيتمسح كل التقدم: المهام، الكاسات، الكلمات، والنقط. الاسم بيفضل. نكمل؟")) return;
@@ -1119,6 +1231,7 @@ document.addEventListener("click", async (e) => {
       await store.completeDaily(id);
       await store.touchStreak();
       const cup = await store.maybeAwardCup();
+      bearClap();
       toast(pick(MSG.task));
       const streak = S().streak;
       if (store.dailyAllDone()) { toast(pick(MSG.day)); bearSay("day"); }
@@ -1197,6 +1310,7 @@ document.addEventListener("click", async (e) => {
       const sentenceText = SENTENCES[lvl()][readIdx % SENTENCES[lvl()].length];
       if (readState.heard) {
         readState = { status: "done", result: compareSpeech(sentenceText, readState.heard), heard: readState.heard, error: "" };
+        if (readState.result && readState.result.score >= 60) cheer();
       } else if (!readState.error) {
         readState = { status: "idle", result: null, heard: "", error: "مسمعتش حاجة. جرّبي تاني." };
       }
@@ -1220,6 +1334,7 @@ document.addEventListener("click", async (e) => {
     await store.gradeWord(word, grade.dataset.grade);
     reviewQueue.shift();
     if (grade.dataset.grade === "again") reviewQueue.push(word);
+    else cheer();
     reviewShow = false;
     if (!reviewQueue.length) toast("خلصتي المراجعة. الكلمات هترجع في وقتها.");
     render();
@@ -1247,6 +1362,7 @@ document.addEventListener("click", async (e) => {
 
   const ans = closest("[data-ans]");
   if (ans) {
+    if (Number(ans.dataset.ans) === TEST[testIdx].a) cheer();
     testAnswers[testIdx] = Number(ans.dataset.ans);
     if (testIdx + 1 >= TEST.length) { testDone = true; await store.setTestResult(testAnswers.filter((a, i) => a === TEST[i].a).length); }
     else testIdx++;
@@ -1277,6 +1393,7 @@ document.addEventListener("click", async (e) => {
   }
   const quizAns = closest("[data-quiz-ans]");
   if (quizAns) {
+    if (Number(quizAns.dataset.quizAns) === quizState.q.questions[quizState.idx].a) cheer();
     quizState.answers[quizState.idx] = Number(quizAns.dataset.quizAns);
     quizState.idx++;
     if (quizState.idx >= quizState.q.questions.length) {
@@ -1304,8 +1421,8 @@ document.addEventListener("click", async (e) => {
   if (bearAns && bearQuiz) {
     if (bearAns.dataset.bearans === bearQuiz.target.w) {
       bearQuiz.result = "ok";
-      celebrate();
-      bearSay("kids", document.querySelector(".bear-game-bear"));
+      cheer(document.querySelector(".bear-game"));
+      if (S().kids && document.body.classList.contains("kids-mode")) celebrate();
       render();
     } else {
       bearAns.classList.add("wrong");
@@ -1314,8 +1431,29 @@ document.addEventListener("click", async (e) => {
     return;
   }
 
+  const saveWrite = closest("[data-write-save]");
+  if (saveWrite) {
+    const id = saveWrite.dataset.writeSave;
+    const area = document.querySelector(`.write-area[data-write="${id.replace(/"/g, '')}"]`);
+    const text = (area ? area.value : "").trim();
+    const kids = document.body.classList.contains("kids-mode");
+    if (!text) {
+      toast(kids ? "اكتبي حاجة صغيرة الأول 🤍" : "الدفتر فاضي — اكتبي سطر واحد.");
+      if (area) area.focus();
+      return;
+    }
+    await store.saveNote(id, text);
+    const words = text.split(/\s+/).filter(Boolean).length;
+    const noteEl = saveWrite.closest(".write-box")?.querySelector("[data-writesaved]");
+    if (noteEl) noteEl.textContent = `اتحفظ · ${ar(words)} كلمة`;
+    bearClap();
+    if (kids) { bearSay("write"); toast(`برافو! ${ar(words)} كلمة. كتابتك محفوظة.`); }
+    else { toast(`اتحفظ في دفترك · ${ar(words)} كلمة`); }
+    return;
+  }
+
   const kidsay = closest("[data-kidsay]");
-  if (kidsay) { tts.speak(kidsay.dataset.kidsay, { rate: 0.85 }); return; }
+  if (kidsay) { bearClap(); tts.speak(kidsay.dataset.kidsay, { rate: 0.85 }); return; }
 
   const kidword = closest("[data-kidword]");
   if (kidword) { tts.speak(kidword.dataset.kidword, { rate: 0.8 }); return; }
@@ -1343,6 +1481,7 @@ document.addEventListener("click", async (e) => {
 
   const letter = closest("[data-letter]");
   if (letter) {
+    bearClap();
     const a = KIDS[S().kids.age].alphabet.find(x => x.l === letter.dataset.letter);
     tts.speak(`${a.l}. ${a.w}.`, { rate: 0.75 });
     return;
@@ -1361,6 +1500,7 @@ document.addEventListener("click", async (e) => {
   const gameAns = closest("[data-gameans]");
   if (gameAns && kidGame) {
     const ok = gameAns.dataset.gameans === kidGame.options[0].w;
+    if (ok) cheer();
     gameAns.classList.add(ok ? "right" : "wrong");
     toast(ok ? "برافو! 🎉" : "قربتي. جرّبي تاني 🤍");
     return;
@@ -1392,6 +1532,7 @@ window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); }
     });
   }
   await store.init();
+  setSoundEnabled(S().settings.sound !== false);
   if (!location.hash) location.hash = S().level ? "#/today" : "#/start";
   render();
 })();
