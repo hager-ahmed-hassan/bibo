@@ -29,6 +29,7 @@ function emptyState() {
     kids: { age: "6-8" },
     settings: { rate: 1, bearName: "", sound: true },
     notes: {},
+    read: {},
     cups: { counts: { beginner: 0, intermediate: 0, fluency: 0 }, log: [], lastKey: "" }
   };
 }
@@ -73,6 +74,7 @@ export function createStore(adapter) {
     state.settings = Object.assign({ rate: 1, bearName: "", sound: true }, state.settings || {});
     state.kids = Object.assign({ age: "6-8" }, state.kids || {});
     state.notes = state.notes || {};
+    state.read = state.read || {};
     state.cups = Object.assign({ counts: {}, log: [], lastKey: "" }, state.cups || {});
     state.cups.counts = Object.assign({ beginner: 0, intermediate: 0, fluency: 0 }, state.cups.counts || {});
     if (!Array.isArray(state.cups.log)) state.cups.log = [];
@@ -205,6 +207,17 @@ export function createStore(adapter) {
       state.notes[id] = { text: clean, at: new Date().toISOString() };
       await persist();
       return state.notes[id];
+    },
+
+    /* ---------- موضع القراءة (لكل مستوى ولكل عمر في مساحة الأطفال) ---------- */
+    readState(key) {
+      const r = state.read[key] || {};
+      return { pos: Number(r.pos) || 0, done: Number(r.done) || 0 };
+    },
+    async setReadState(key, patch = {}) {
+      state.read[key] = Object.assign({ pos: 0, done: 0 }, state.read[key] || {}, patch);
+      await persist();
+      return state.read[key];
     },
 
     /* ---------- الكاسات ---------- */

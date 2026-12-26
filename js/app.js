@@ -260,7 +260,7 @@ views.today = () => {
             : `أنا ${bearName()}. خدي أول مهمة وأنا هستناك.`;
       return `<div class="mascot">
         <div class="mascot-bear" data-bearpoke="today">${bearSVG({ size: 76 + stage * 14, mood, stage })}</div>
-        <div class="mascot-bubble"><strong>${bearName()}</strong><p>${line}</p></div>
+        <div class="mascot-bubble"><strong>${bearName()}</strong><p dir="auto">${line}</p></div>
       </div>`;
     })()}
 
@@ -347,7 +347,7 @@ function writeField(id, opts = {}) {
   const words = note && note.text ? note.text.trim().split(/\s+/).filter(Boolean).length : 0;
   return `<div class="write-box">
     <label class="write-label" for="w-${esc(id)}">${kids ? "اكتبي هنا" : "دفترك"}</label>
-    <textarea id="w-${esc(id)}" class="write-area" data-write="${esc(id)}" rows="4" enterkeyhint="done"
+    <textarea id="w-${esc(id)}" class="write-area" dir="auto" data-write="${esc(id)}" rows="4" enterkeyhint="done"
       placeholder="${esc(placeholder || (kids ? "اكتبي اللي عايزاه…" : "اكتبي هنا — الجمل بتاعتك"))}">${esc(note ? note.text : "")}</textarea>
     <div class="write-actions">
       <button class="btn ${kids ? "primary" : "ghost"} sm" data-write-save="${esc(id)}">${kids ? "خلّصت ✓" : "حفظ في الدفتر"}</button>
@@ -555,8 +555,22 @@ views.listen = () => {
 
 /* ---------------- القراءة بصوت عالي ---------------- */
 
-let readIdx = 0;
+const READ_NEXT_LEVEL = { beginner: "intermediate", intermediate: "fluency", fluency: null };
+let readIdx = null;
+let readFor = null;
 let readState = { status: "idle", result: null, heard: "", error: "" };
+
+function readKey() { return lvl(); }
+function readList() { return SENTENCES[lvl()] || SENTENCES.beginner; }
+function readSync() {
+  const list = readList();
+  const st = store.readState(readKey());
+  if (readFor !== readKey() || readIdx === null || readIdx > list.length) {
+    readFor = readKey();
+    readIdx = Math.max(0, Math.min(st.pos, list.length));
+  }
+  return { list, st };
+}
 
 function wordsHtml(text) {
   return text.split(/(\s+)/).map(tok => {
@@ -568,21 +582,55 @@ function wordsHtml(text) {
 }
 
 views.read = () => {
-  const list = SENTENCES[lvl()];
-  const sentence = list[readIdx % list.length];
+  const { list, st } = readSync();
   const supported = asr.supported;
   const r = readState.result;
+  const cleared = readIdx >= list.length;
+  const sentence = cleared ? "" : list[readIdx];
+  const pct = Math.round((readIdx / list.length) * 100);
+  const nextLevel = READ_NEXT_LEVEL[lvl()];
+  const nextName = nextLevel ? (LEVELS.find(l => l.id === nextLevel) || {}).name : "";
 
   return `
   <section class="read">
     <div class="page-head"><div><h1>قراءة بصوت عالي</h1><p class="muted">اقرئي الجملة، والموقع يقولك الكلمات اللي مش واضحة</p></div>${miniBear(44)}</div>
 
-    <div class="chips">
-      ${list.map((_, i) => `<button class="chip ${i === readIdx % list.length ? "on" : ""}" data-sentence="${i}">${i + 1}</button>`).join("")}
+    <div class="read-meta">
+      <span class="read-count">${cleared ? `خلصتي الـ${ar(list.length)} جملة` : `جملة ${ar(readIdx + 1)} من ${ar(list.length)}`}</span>
+      <span class="muted small">${ar(st.done)} قراءة كاملة</span>
+    </div>
+    <div class="bar"><span style="width:${pct}%"></span></div>
+
+    <div class="chips chip-strip">
+      ${list.map((_, i) => `<button class="chip ${i === readIdx ? "on" : ""} ${i < readIdx ? "passed" : ""}" data-sentence="${i}">${i + 1}</button>`).join("")}
     </div>
 
-    <div class="card read-card">
-      <p class="read-sentence">${wordsHtml(sentence)}</p>
+    ${r ? `<div class="read-result">
+        <div class="rr-head">
+          <strong>نتيجة القراءة · جملة ${ar(r.idx + 1)}</strong>
+          <button class="icon-btn" data-readclose aria-label="إغلاق النتيجة">✕</button>
+        </div>
+        <div class="score ${r.score >= 80 ? "good" : r.score >= 50 ? "mid" : "low"}">${r.score}%</div>
+        <p class="muted small">${r.correct} من ${r.total} كلمة واضحة</p>
+        <div class="word-chips">
+          ${r.words.map(w => `<span class="wchip ${w.ok ? "ok" : "bad"}" data-say="${esc(w.w)}">${esc(w.w)}</span>`).join("")}
+        </div>
+        <p class="muted small">${r.missed.length ? "الكلمات المعلّمة بالأحمر مش واضحة — دوسي عليها تسمعيها." : "كل الكلمات واضحة."}</p>
+        <div class="rr-actions">
+          <button class="btn ghost sm" data-readagain>🔁 الجملة دي تاني</button>
+          <button class="btn ghost sm" data-readclose>إغلاق</button>
+        </div>
+      </div>` : ""}
+
+    ${cleared ? `<div class="card cleared-card">
+      <strong>كمّلتي الـ${ar(list.length)} جملة بتاعت المستوى ده 🎉</strong>
+      <p class="muted">${nextLevel ? "تقدري تكمّلي للمستوى اللي بعده، أو تعيدي اللفة دي من الأول." : "لفّيتي المستوى ده كله. تقدري تعيدي من الأول في أي وقت."}</p>
+      <div class="rr-actions">
+        ${nextLevel ? `<button class="btn primary sm" data-readnextlevel>المستوى اللي بعده: ${nextName} ←</button>` : ""}
+        <button class="btn ghost sm" data-readloop>لفّة تانية من الأول</button>
+      </div>
+    </div>` : `<div class="card read-card">
+      <p class="read-sentence" dir="ltr">${wordsHtml(sentence)}</p>
       <div class="read-actions">
         <button class="btn ghost" data-speak="${esc(sentence)}">🔊 اسماعيها</button>
         ${supported
@@ -591,25 +639,8 @@ views.read = () => {
       </div>
       ${!supported ? `<div class="warn">المتصفح ده مش بيدعم التعرّف على الكلام. جرّبي Chrome على الكمبيوتر أو أندرويد. تقدري تسمعي الجملة وتقارني بنفسك.</div>` : ""}
       ${readState.error ? `<div class="warn">${esc(readState.error)}</div>` : ""}
-
-      ${r ? `<div class="read-result">
-        <div class="rr-head">
-          <strong>نتيجة القراءة</strong>
-          <button class="icon-btn" data-readclose aria-label="إغلاق النتيجة">✕</button>
-        </div>
-        <div class="score ${r.score >= 80 ? "good" : r.score >= 50 ? "mid" : "low"}">${r.score}%</div>
-        <p class="muted small">${r.correct} من ${r.total} كلمة واضحة</p>
-        <div class="word-chips">
-          ${r.words.map(w => `<span class="wchip ${w.ok ? "ok" : "bad"}" data-say="${esc(w.w)}">${esc(w.w)}</span>`).join("")}
-        </div>
-        <p class="muted small">${r.missed.length ? "الكلمات المعلّمة بالأحمر مش واضحة — دوسي عليها تسمعيها." : "كل الكلمات واضحة. جرّبي جملة أطول."}</p>
-        <div class="rr-actions">
-          <button class="btn ghost sm" data-record>🎤 جرّبي تاني</button>
-          <button class="btn ghost sm" data-readclose>إغلاق</button>
-        </div>
-      </div>` : ""}
       ${readState.status === "listening" && readState.heard ? `<p class="heard">سمعت: ${esc(readState.heard)}</p>` : ""}
-    </div>
+    </div>`}
 
     <div class="card tip">
       <strong>نصيحة سريعة</strong>
@@ -780,7 +811,7 @@ function kidBearGame(age) {
       <div class="bear-game-bear" data-bearpoke="kids">${bearSVG({ size: 84, mood: won ? "cheer" : "idle", stage: 1 })}</div>
       <div class="bear-bubble">
         <strong>${bearName()}</strong>
-        <p>${won ? "شكرًا! افتكرتها بفضلك." : "نسيت كلمة… تقدر تفكّرني؟"}</p>
+        <p dir="auto">${won ? "شكرًا! افتكرتها بفضلك." : "نسيت كلمة… تقدر تفكّرني؟"}</p>
       </div>
     </div>
     <button class="btn ghost sm" data-bearplay>🔊 اسمع الكلمة</button>
@@ -835,17 +866,32 @@ function kidSectionBody(age, sub, data) {
       <div class="grammar-list">${data.grammar.map(g => `<div class="grammar-card"><strong>${esc(g.title)}</strong><p>${esc(g.rule)}</p>${g.examples.map(ex => `<span class="ex" dir="ltr">${esc(ex)}</span>`).join("")}</div>`).join("")}</div>`;
   }
   if (sub === "reading") {
+    const list = data.readings || [];
+    const kst = store.readState(`kids-${age}`);
+    const i = Math.max(0, Math.min(kst.pos, list.length - 1));
+    const r = list[i];
+    if (!r) return `<h2 class="kid-h">نصوص قصيرة</h2>`;
     return `<h2 class="kid-h">نصوص قصيرة</h2>
-      <div class="kid-readings">${data.readings.map((r, i) => `<div class="kid-reading">
+      <div class="read-meta">
+        <span class="read-count">نص ${ar(i + 1)} من ${ar(list.length)}</span>
+        <span class="muted small">${ar(kst.done)} نص خلصتيه</span>
+      </div>
+      <div class="bar"><span style="width:${Math.round((i / list.length) * 100)}%"></span></div>
+      <div class="kid-reading">
         <strong>${esc(r.title)}</strong>
-        <p dir="ltr">${esc(r.lines[0])}</p>
-        <button class="btn ghost sm" data-reading="${i}">🔊 اسمعها</button>
-      </div>`).join("")}</div>`;
+        <div class="kid-lines" dir="ltr">${r.lines.flatMap(l => (l.match(/[^.!?]+[.!?]+/g) || [l]).map(x => x.trim())).map(l => `<button class="kid-sentence" data-kidsay="${esc(l)}">${esc(l)}</button>`).join("")}</div>
+        ${r.q && r.q.length ? `<div class="kid-questions" dir="ltr">${r.q.map(qq => `<p>${esc(qq)}</p>`).join("")}</div>` : ""}
+        <button class="btn ghost sm" data-reading="${i}">🔊 اسمعي النص كله</button>
+      </div>
+      <div class="kid-read-nav">
+        ${i > 0 ? `<button class="btn ghost sm" data-kidreadprev>→ اللي قبله</button>` : ""}
+        ${i < list.length - 1 ? `<button class="btn primary sm" data-kidreadnext>اللي بعده ←</button>` : `<button class="btn ghost sm" data-kidreadloop>من الأول</button>`}
+      </div>`;
   }
   if (sub === "writing") {
     return `<h2 class="kid-h">اكتبي</h2>
       <div class="kid-writes">${data.writing.map((w, i) => `<div class="kid-write">
-        <p>${esc(w.prompt)}</p>
+        <p dir="auto">${esc(w.prompt)}</p>
         <small class="muted">${esc(w.hint)}</small>
         ${writeField(`kids-${age}-w${i}`, { kids: true, placeholder: "اكتبي جملتك هنا…" })}
       </div>`).join("")}</div>`;
@@ -1094,6 +1140,7 @@ function toast(msg) {
   let el = document.querySelector(".toast");
   if (!el) { el = document.createElement("div"); el.className = "toast"; document.body.appendChild(el); }
   el.textContent = msg;
+  el.setAttribute("dir", "auto");
   el.classList.add("show");
   clearTimeout(el._t);
   el._t = setTimeout(() => el.classList.remove("show"), 4200);
@@ -1263,6 +1310,7 @@ document.addEventListener("click", async (e) => {
   const sentence = closest("[data-sentence]");
   if (sentence) {
     readIdx = Number(sentence.dataset.sentence);
+    await store.setReadState(readKey(), { pos: readIdx });
     readState = { status: "idle", result: null, heard: "", error: "" };
     render();
     return;
@@ -1275,6 +1323,34 @@ document.addEventListener("click", async (e) => {
     if (window.__rec) { try { window.__rec.abort(); } catch (e) {} window.__rec = null; }
     readState = { status: "idle", result: null, heard: "", error: "" };
     render();
+    return;
+  }
+
+  if (closest("[data-readagain]")) {
+    const back = readState.result ? readState.result.idx : Math.max(0, readIdx - 1);
+    readIdx = back;
+    await store.setReadState(readKey(), { pos: back });
+    readState = { status: "idle", result: null, heard: "", error: "" };
+    render();
+    return;
+  }
+  if (closest("[data-readloop]")) {
+    readIdx = 0;
+    await store.setReadState(readKey(), { pos: 0 });
+    readState = { status: "idle", result: null, heard: "", error: "" };
+    toast("يلا من الأول. أنا معاكي.");
+    render();
+    return;
+  }
+  if (closest("[data-readnextlevel]")) {
+    const nx = READ_NEXT_LEVEL[lvl()];
+    if (nx) {
+      await store.setLevel(nx);
+      readFor = null; readIdx = null;
+      readState = { status: "idle", result: null, heard: "", error: "" };
+      toast("مستوى جديد. الجمل هتكون أطول شوية.");
+      render();
+    }
     return;
   }
 
@@ -1306,11 +1382,18 @@ document.addEventListener("click", async (e) => {
       readState = { status: "idle", result: null, heard: "", error: map[ev.error] || "حصلت مشكلة في التسجيل. جرّبي تاني." };
       render();
     };
-    rec.onend = () => {
-      const sentenceText = SENTENCES[lvl()][readIdx % SENTENCES[lvl()].length];
-      if (readState.heard) {
-        readState = { status: "done", result: compareSpeech(sentenceText, readState.heard), heard: readState.heard, error: "" };
-        if (readState.result && readState.result.score >= 60) cheer();
+    rec.onend = async () => {
+      const list = readList();
+      const at = Math.min(readIdx, list.length - 1);
+      const heard = readState.heard;
+      if (heard) {
+        const res = compareSpeech(list[at], heard);
+        readState = { status: "done", result: Object.assign({ idx: at }, res), heard, error: "" };
+        const cur = store.readState(readKey());
+        const next = Math.min(at + 1, list.length);
+        await store.setReadState(readKey(), { pos: next, done: cur.done + 1 });
+        readIdx = next;
+        if (res && res.score >= 60) cheer();
       } else if (!readState.error) {
         readState = { status: "idle", result: null, heard: "", error: "مسمعتش حاجة. جرّبي تاني." };
       }
@@ -1476,6 +1559,29 @@ document.addEventListener("click", async (e) => {
   if (reading) {
     const r = KIDS[S().kids.age].readings[Number(reading.dataset.reading)];
     if (r) tts.speak(r.lines.join(" "), { rate: 0.85 });
+    return;
+  }
+
+  const kread = closest("[data-kidreadnext],[data-kidreadprev],[data-kidreadloop]");
+  if (kread) {
+    const age = S().kids.age;
+    const list = KIDS[age].readings || [];
+    const key = `kids-${age}`;
+    const st = store.readState(key);
+    const cur = Math.max(0, Math.min(st.pos, list.length - 1));
+    let pos = cur;
+    if (kread.hasAttribute("data-kidreadnext")) {
+      pos = Math.min(cur + 1, list.length - 1);
+      await store.setReadState(key, { pos, done: st.done + 1 });
+      cheer();
+    } else if (kread.hasAttribute("data-kidreadprev")) {
+      pos = Math.max(0, cur - 1);
+      await store.setReadState(key, { pos });
+    } else {
+      pos = 0;
+      await store.setReadState(key, { pos: 0 });
+    }
+    render();
     return;
   }
 
