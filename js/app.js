@@ -673,161 +673,145 @@ function makeBearQuiz(age) {
   return { age, target: options[0], options, result: null };
 }
 
-views.kids = () => {
+const KID_SECTIONS = {
+  "3-5": [
+    { id: "songs", label: "أغاني", emoji: "🎵", tone: "warm" },
+    { id: "words", label: "كلمات", emoji: "🐱", tone: "sky" },
+    { id: "stories", label: "قصص", emoji: "📖", tone: "mint" },
+    { id: "game", label: "العب", emoji: "🎯", tone: "sun" }
+  ],
+  "6-8": [
+    { id: "letters", label: "الحروف", emoji: "🔤", tone: "warm" },
+    { id: "words", label: "كلمات", emoji: "📚", tone: "sky" },
+    { id: "sentences", label: "جمل", emoji: "✏️", tone: "mint" },
+    { id: "game", label: "العب", emoji: "🎯", tone: "sun" }
+  ],
+  "9-12": [
+    { id: "grammar", label: "قواعد", emoji: "📐", tone: "warm" },
+    { id: "words", label: "كلمات", emoji: "🧭", tone: "sky" },
+    { id: "sentences", label: "جمل", emoji: "💬", tone: "mint" },
+    { id: "reading", label: "قراءة", emoji: "📖", tone: "sun" },
+    { id: "writing", label: "كتابة", emoji: "✍️", tone: "warm" },
+    { id: "game", label: "العب", emoji: "🎯", tone: "sun" }
+  ]
+};
+
+function kidBearGame(age) {
+  const quiz = bearQuiz && bearQuiz.age === age ? bearQuiz : null;
+  const won = Boolean(quiz && quiz.result === "ok");
+  return `<div class="bear-game">
+    <div class="bear-game-head">
+      <div class="bear-game-bear" data-bearpoke="kids">${bearSVG({ size: 84, mood: won ? "cheer" : "idle", stage: 1 })}</div>
+      <div class="bear-bubble">
+        <strong>${bearName()}</strong>
+        <p>${won ? "شكرًا! افتكرتها بفضلك." : "نسيت كلمة… تقدر تفكّرني؟"}</p>
+      </div>
+    </div>
+    <button class="btn ghost sm" data-bearplay>🔊 اسمع الكلمة</button>
+    <div class="bear-options">
+      ${quiz ? quiz.options.map(o => `<button class="bear-opt" data-bearans="${esc(o.w)}">
+        ${age === "9-12" ? `<span class="bo-text">${esc(o.ar)}</span>` : age === "3-5" ? `<span class="bo-emoji big">${o.emoji}</span>` : `<span class="bo-emoji">${o.emoji}</span><span class="bo-word">${esc(o.w)}</span>`}
+      </button>`).join("") : ""}
+    </div>
+    ${won ? `<button class="btn primary sm" data-bearnext>كلمة تانية</button>` : ""}
+  </div>`;
+}
+
+function kidGameCard() {
+  if (!kidGame) return "";
+  return `<div class="kid-game card"><p>اسمعي الكلمة واختاري الصورة</p>
+    <div class="game-options">${kidGame.options.map(o => `<button class="game-opt" data-gameans="${o.w}"><span>${o.emoji}</span></button>`).join("")}</div>
+    <button class="btn ghost sm" data-kidgame="${kidGame.age}">سؤال تاني</button></div>`;
+}
+
+function kidSectionBody(age, sub, data) {
+  if (sub === "songs") {
+    return `<h2 class="kid-h">أغاني وأناشيد</h2>
+      <div class="rhymes">${data.rhymes.map((r, i) => `<div class="rhyme">
+        <button class="rhyme-play" data-rhyme="${i}" aria-label="اسمعي ${esc(r.title)}">${r.emoji}</button>
+        <div><strong>${esc(r.title)}</strong><p class="muted small rhyme-line" dir="ltr">${esc(r.lines[0])}</p></div>
+      </div>`).join("")}</div>`;
+  }
+  if (sub === "words") {
+    return `<h2 class="kid-h">كلمات بالصور</h2>
+      <div class="kid-words">${data.words.map(w => `<button class="kid-word" data-kidword="${esc(w.w)}"><span>${w.emoji}</span><strong>${esc(w.w)}</strong><small>${esc(w.ar || "")}</small></button>`).join("")}</div>`;
+  }
+  if (sub === "stories") {
+    return `<h2 class="kid-h">قصص قصيرة</h2>
+      <div class="kid-stories">${data.stories.map((st, i) => `<div class="kid-story">
+        <div class="kid-story-head">
+          <span class="ks-emoji">${st.emoji}</span><strong>${esc(st.title)}</strong>
+          <button class="rhyme-play" data-story="${i}" aria-label="اسمعي القصة">🔊</button>
+        </div>
+        <div class="kid-story-lines">${st.lines.map(l => `<button class="kid-sentence" data-kidsay="${esc(l)}">${esc(l)}</button>`).join("")}</div>
+      </div>`).join("")}</div>`;
+  }
+  if (sub === "letters") {
+    return `<h2 class="kid-h">الحروف وأصواتها</h2>
+      <div class="alphabet">${data.alphabet.map(a => `<button class="letter" data-letter="${a.l}"><strong>${a.l}</strong><span>${a.emoji}</span><small>${esc(a.w)}</small></button>`).join("")}</div>`;
+  }
+  if (sub === "sentences") {
+    return `<h2 class="kid-h">جمل قصيرة</h2>
+      <div class="kid-sentences">${data.sentences.map(sn => `<button class="kid-sentence" data-kidsay="${esc(sn)}">${esc(sn)}</button>`).join("")}</div>`;
+  }
+  if (sub === "grammar") {
+    return `<h2 class="kid-h">قواعد بسيطة</h2>
+      <div class="grammar-list">${data.grammar.map(g => `<div class="grammar-card"><strong>${esc(g.title)}</strong><p>${esc(g.rule)}</p>${g.examples.map(ex => `<span class="ex" dir="ltr">${esc(ex)}</span>`).join("")}</div>`).join("")}</div>`;
+  }
+  if (sub === "reading") {
+    return `<h2 class="kid-h">نصوص قصيرة</h2>
+      <div class="kid-readings">${data.readings.map((r, i) => `<div class="kid-reading">
+        <strong>${esc(r.title)}</strong>
+        <p dir="ltr">${esc(r.lines[0])}</p>
+        <button class="btn ghost sm" data-reading="${i}">🔊 اسمعها</button>
+      </div>`).join("")}</div>`;
+  }
+  if (sub === "writing") {
+    return `<h2 class="kid-h">اكتبي</h2>
+      <div class="kid-writes">${data.writing.map(w => `<div class="kid-write"><p>${esc(w.prompt)}</p><small class="muted">${esc(w.hint)}</small></div>`).join("")}</div>`;
+  }
+  if (sub === "game") {
+    return `${kidBearGame(age)}
+      ${kidGameCard() || `<button class="btn primary wide" data-kidgame="1">🎯 ابدأ اللعب</button>`}`;
+  }
+  return "";
+}
+
+views.kids = (sub) => {
   const s = S();
   const age = s.kids.age;
   if (!bearQuiz || bearQuiz.age !== age) bearQuiz = makeBearQuiz(age);
   const data = KIDS[age];
   document.body.classList.add("kids-mode");
 
+  const sections = KID_SECTIONS[age] || [];
+  const current = sections.find(x => x.id === sub) || null;
   const tabs = `<div class="age-tabs">${Object.keys(KIDS).map(a => `<button class="age-tab ${a === age ? "on" : ""}" data-age="${a}">${KIDS[a].label}</button>`).join("")}</div>`;
-
-  let body = "";
-  if (age === "3-5") {
-    body = `
-      <div class="kid-grid">
-        <button class="kid-card big warm" data-kidsay="Hello! Let us sing together.">
-          <span class="kid-emoji">🎵</span><span class="kid-label">أغاني</span>
-        </button>
-        <button class="kid-card big sky" data-kidsay="Cat. Dog. Fish.">
-          <span class="kid-emoji">🐱</span><span class="kid-label">كلمات</span>
-        </button>
-        <button class="kid-card big mint" data-kidsay="The cat is small. The cat is happy.">
-          <span class="kid-emoji">📖</span><span class="kid-label">قصص</span>
-        </button>
-        <button class="kid-card big sun" data-kidgame="1">
-          <span class="kid-emoji">🎯</span><span class="kid-label">العب</span>
-        </button>
-      </div>
-      <div class="bear-game">
-        <div class="bear-game-head">
-          <div class="bear-game-bear" data-bearpoke="kids">${bearSVG({ size: 84, mood: bearQuiz && bearQuiz.result === "ok" ? "cheer" : "idle", stage: 1 })}</div>
-          <div class="bear-bubble">
-            <strong>${bearName()}</strong>
-            <p>${bearQuiz && bearQuiz.result === "ok" ? "شكرًا! افتكرتها بفضلك." : "نسيت كلمة… تقدر تفكّرني؟"}</p>
-          </div>
-        </div>
-        <button class="btn ghost sm" data-bearplay>🔊 اسمع الكلمة</button>
-        <div class="bear-options">
-          ${bearQuiz ? bearQuiz.options.map(o => `<button class="bear-opt" data-bearans="${esc(o.w)}">
-            ${age === "9-12" ? `<span class="bo-text">${esc(o.ar)}</span>` : age === "3-5" ? `<span class="bo-emoji big">${o.emoji}</span>` : `<span class="bo-emoji">${o.emoji}</span><span class="bo-word">${esc(o.w)}</span>`}
-          </button>`).join("") : ""}
-        </div>
-        ${bearQuiz && bearQuiz.result === "ok" ? `<button class="btn primary sm" data-bearnext>كلمة تانية</button>` : ""}
-      </div>
-      <h2 class="kid-h">أغاني وأناشيد</h2>
-      <div class="rhymes">
-        ${data.rhymes.map((r, i) => `<div class="rhyme">
-          <button class="rhyme-play" data-rhyme="${i}">${r.emoji}</button>
-          <div><strong>${r.title}</strong><p class="muted small rhyme-line" dir="ltr">${r.lines[0]}</p></div>
-        </div>`).join("")}
-      </div>
-      <h2 class="kid-h">كلمات بالصور</h2>
-      <div class="kid-words">
-        ${data.words.map(w => `<button class="kid-word" data-kidword="${w.w}"><span>${w.emoji}</span><strong>${w.w}</strong></button>`).join("")}
-      </div>`;
-  } else if (age === "6-8") {
-    body = `
-      <div class="kid-grid">
-        <button class="kid-card big warm" data-kidsay="A. Apple. B. Ball. C. Cat.">
-          <span class="kid-emoji">🔤</span><span class="kid-label">الحروف</span>
-        </button>
-        <button class="kid-card big sky" data-kidsay="Book. Chair. Table.">
-          <span class="kid-emoji">📚</span><span class="kid-label">كلمات</span>
-        </button>
-        <button class="kid-card big mint" data-kidsay="I see a cat.">
-          <span class="kid-emoji">✏️</span><span class="kid-label">جمل</span>
-        </button>
-        <button class="kid-card big sun" data-kidgame="2">
-          <span class="kid-emoji">🎯</span><span class="kid-label">العب</span>
-        </button>
-      </div>
-      <div class="bear-game">
-        <div class="bear-game-head">
-          <div class="bear-game-bear" data-bearpoke="kids">${bearSVG({ size: 84, mood: bearQuiz && bearQuiz.result === "ok" ? "cheer" : "idle", stage: 1 })}</div>
-          <div class="bear-bubble">
-            <strong>${bearName()}</strong>
-            <p>${bearQuiz && bearQuiz.result === "ok" ? "شكرًا! افتكرتها بفضلك." : "نسيت كلمة… تقدر تفكّرني؟"}</p>
-          </div>
-        </div>
-        <button class="btn ghost sm" data-bearplay>🔊 اسمع الكلمة</button>
-        <div class="bear-options">
-          ${bearQuiz ? bearQuiz.options.map(o => `<button class="bear-opt" data-bearans="${esc(o.w)}">
-            ${age === "9-12" ? `<span class="bo-text">${esc(o.ar)}</span>` : age === "3-5" ? `<span class="bo-emoji big">${o.emoji}</span>` : `<span class="bo-emoji">${o.emoji}</span><span class="bo-word">${esc(o.w)}</span>`}
-          </button>`).join("") : ""}
-        </div>
-        ${bearQuiz && bearQuiz.result === "ok" ? `<button class="btn primary sm" data-bearnext>كلمة تانية</button>` : ""}
-      </div>
-      <h2 class="kid-h">الحروف وأصواتها</h2>
-      <div class="alphabet">
-        ${data.alphabet.map(a => `<button class="letter" data-letter="${a.l}"><strong>${a.l}</strong><span>${a.emoji}</span><small>${a.w}</small></button>`).join("")}
-      </div>
-      <h2 class="kid-h">جمل قصيرة</h2>
-      <div class="kid-sentences">
-        ${data.sentences.map(sn => `<button class="kid-sentence" data-kidsay="${esc(sn)}">${sn}</button>`).join("")}
-      </div>`;
-  } else {
-    body = `
-      <div class="kid-grid">
-        <button class="kid-card big warm" data-kidsay="I play football every Friday.">
-          <span class="kid-emoji">📐</span><span class="kid-label">قواعد</span>
-        </button>
-        <button class="kid-card big sky" data-kidsay="Adventure. Curious. Brave.">
-          <span class="kid-emoji">🧭</span><span class="kid-label">كلمات</span>
-        </button>
-        <button class="kid-card big mint" data-kidsay="My favourite subject is science.">
-          <span class="kid-emoji">📖</span><span class="kid-label">قراءة</span>
-        </button>
-        <button class="kid-card big sun" data-kidgame="3">
-          <span class="kid-emoji">✍️</span><span class="kid-label">كتابة</span>
-        </button>
-      </div>
-      <div class="bear-game">
-        <div class="bear-game-head">
-          <div class="bear-game-bear" data-bearpoke="kids">${bearSVG({ size: 84, mood: bearQuiz && bearQuiz.result === "ok" ? "cheer" : "idle", stage: 1 })}</div>
-          <div class="bear-bubble">
-            <strong>${bearName()}</strong>
-            <p>${bearQuiz && bearQuiz.result === "ok" ? "شكرًا! افتكرتها بفضلك." : "نسيت كلمة… تقدر تفكّرني؟"}</p>
-          </div>
-        </div>
-        <button class="btn ghost sm" data-bearplay>🔊 اسمع الكلمة</button>
-        <div class="bear-options">
-          ${bearQuiz ? bearQuiz.options.map(o => `<button class="bear-opt" data-bearans="${esc(o.w)}">
-            ${age === "9-12" ? `<span class="bo-text">${esc(o.ar)}</span>` : age === "3-5" ? `<span class="bo-emoji big">${o.emoji}</span>` : `<span class="bo-emoji">${o.emoji}</span><span class="bo-word">${esc(o.w)}</span>`}
-          </button>`).join("") : ""}
-        </div>
-        ${bearQuiz && bearQuiz.result === "ok" ? `<button class="btn primary sm" data-bearnext>كلمة تانية</button>` : ""}
-      </div>
-      <h2 class="kid-h">قواعد بسيطة</h2>
-      <div class="grammar-list">
-        ${data.grammar.map(g => `<div class="grammar-card"><strong>${g.title}</strong><p>${g.rule}</p>${g.examples.map(ex => `<span class="ex" dir="ltr">${ex}</span>`).join("")}</div>`).join("")}
-      </div>
-      <h2 class="kid-h">نصوص قصيرة</h2>
-      <div class="kid-readings">
-        ${data.readings.map((r, i) => `<div class="kid-reading">
-          <strong>${r.title}</strong>
-          <p dir="ltr">${r.lines[0]}</p>
-          <button class="btn ghost sm" data-kidsay="${esc(r.lines[0])}">🔊 اسمعها</button>
-        </div>`).join("")}
-      </div>
-      <h2 class="kid-h">اكتبي</h2>
-      <div class="kid-writes">
-        ${data.writing.map(w => `<div class="kid-write"><p>${w.prompt}</p><small class="muted">${w.hint}</small></div>`).join("")}
-      </div>`;
-  }
-
-  return `
-  <section class="kids">
-    <div class="kids-head">
+  const head = (title, backHref) => `<div class="kids-head">
       <div class="kids-title">
-        <div class="kids-top"><h1>مساحة الأطفال</h1><a class="kid-back" href="#/today">رجوع</a></div>
+        <div class="kids-top"><h1>${title}</h1><a class="kid-back" href="${backHref}">رجوع</a></div>
         <p>${data.intro}</p>
       </div>
       <div class="kids-bear" data-bearpoke="kids">${bearSVG({ size: 104, mood: "cheer", stage: 1 })}</div>
-    </div>
+    </div>`;
+
+  if (current) {
+    return `<section class="kids">
+      ${head(esc(current.label), "#/kids")}
+      ${tabs}
+      ${kidSectionBody(age, current.id, data)}
+    </section>`;
+  }
+
+  return `<section class="kids">
+    ${head("مساحة الأطفال", "#/today")}
     ${tabs}
-    ${body}
-    ${kidGame ? `<div class="kid-game card"><p>اسمعي الكلمة واختاري الصورة</p><div class="game-options">${kidGame.options.map(o => `<button class="game-opt" data-gameans="${o.w}"><span>${o.emoji}</span></button>`).join("")}</div><button class="btn ghost sm" data-kidgame="${kidGame.age}">سؤال تاني</button></div>` : ""}
+    <div class="kid-grid">
+      ${sections.map(sec => `<a class="kid-card big ${sec.tone}" href="#/kids/${sec.id}">
+        <span class="kid-emoji">${sec.emoji}</span><span class="kid-label">${esc(sec.label)}</span>
+      </a>`).join("")}
+    </div>
+    ${kidBearGame(age)}
   </section>`;
 };
 
@@ -986,6 +970,7 @@ async function render() {
   let html;
   if (base === "quiz") html = views.quiz(param);
   else if (base === "challenge") html = views.challenge();
+  else if (base === "kids") html = views.kids(param);
   else html = (views[base] || views.today)();
   appEl.innerHTML = shell(html);
 }
@@ -1339,6 +1324,20 @@ document.addEventListener("click", async (e) => {
   if (rhyme) {
     const r = KIDS[S().kids.age].rhymes[Number(rhyme.dataset.rhyme)];
     tts.speak(r.lines.join(" "), { rate: 0.8 });
+    return;
+  }
+
+  const story = closest("[data-story]");
+  if (story) {
+    const st = KIDS[S().kids.age].stories[Number(story.dataset.story)];
+    if (st) tts.speak(st.lines.join(" "), { rate: 0.8 });
+    return;
+  }
+
+  const reading = closest("[data-reading]");
+  if (reading) {
+    const r = KIDS[S().kids.age].readings[Number(reading.dataset.reading)];
+    if (r) tts.speak(r.lines.join(" "), { rate: 0.85 });
     return;
   }
 

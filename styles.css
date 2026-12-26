@@ -656,3 +656,15 @@ body.kids-mode .toast { bottom: 20px; }
   border-radius: 13px; border: 1px solid var(--border); background: #fff;
   color: var(--muted); font-size: 17px; line-height: 1; cursor: pointer;
 }
+
+/* أقسام الأطفال */
+a.kid-card { text-decoration: none; color: inherit; }
+a.kid-card:active { transform: scale(.985); }
+.kid-word small { font-size: 10.5px; color: #97764a; }
+.kid-stories { display: grid; gap: 10px; }
+.kid-story { background: #fff; border: 1px solid #f3e3c8; border-radius: 20px; padding: 12px 14px; }
+.kid-story-head { display: flex; align-items: center; gap: 10px; }
+.kid-story-head strong { flex: 1; font-size: 15px; color: #4a3417; }
+.ks-emoji { font-size: 24px; }
+.kid-story-lines { display: grid; gap: 6px; margin-top: 10px; }
+.kid-story-lines .kid-sentence { text-align: left; }
