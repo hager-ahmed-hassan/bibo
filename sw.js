@@ -1,5 +1,5 @@
 /* Service worker: بيخلي الموقع يفتح من غير نت بعد أول زيارة. */
-const CACHE = "bibo-v1";
+const CACHE = "bibo-v2";
 const ASSETS = [
   "./",
   "./index.html",
@@ -49,8 +49,22 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  /* أي حاجة تانية من نفس الموقع: الكاش الأول */
   if (url.origin === location.origin) {
+    const isCode = /\.(js|css|webmanifest)$/.test(url.pathname);
+
+    /* الكود: الشبكة الأول عشان أي تعديل يوصل على طول، والكاش لو مفيش نت */
+    if (isCode) {
+      event.respondWith(
+        fetch(req).then(res => {
+          const copy = res.clone();
+          caches.open(CACHE).then(c => c.put(req, copy));
+          return res;
+        }).catch(() => caches.match(req))
+      );
+      return;
+    }
+
+    /* الصور والأيقونات: الكاش الأول */
     event.respondWith(
       caches.match(req).then(hit => hit || fetch(req).then(res => {
         const copy = res.clone();
