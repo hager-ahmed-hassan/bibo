@@ -324,16 +324,6 @@ views.today = () => {
       </div>
     </div>
 
-    ${!nameAsked() ? `<div class="card name-ask">
-      <strong>أهلاً! تحبي أسميك إيه؟</strong>
-      <p class="muted small">الاسم بيتحفظ على الجهاز ده لوحده، ومش بيتبعت لأي حد. لو مش عايزة، دوسي تخطي.</p>
-      <input id="visitor" class="name-input" type="text" maxlength="16" placeholder="اسمك (اختياري)" />
-      <div class="name-actions">
-        <button class="btn primary" data-savevisitor>تمام</button>
-        <button class="btn ghost" data-skipvisitor>تخطي</button>
-      </div>
-    </div>` : ""}
-
     ${(() => {
       const stage = bearStage(Object.keys(s.done).length);
       const away = isAway(s);
@@ -357,6 +347,16 @@ views.today = () => {
         <p class="tip-text" data-tiptext dir="auto">${TIPS[tipIdx % TIPS.length]}</p>
       </div>`;
     })()}
+
+    ${!nameAsked() ? `<div class="card name-ask">
+      <strong>أهلاً! تحبي أسميك إيه؟</strong>
+      <p class="muted small">الاسم بيتحفظ على الجهاز ده لوحده، ومش بيتبعت لأي حد. لو مش عايزة، دوسي تخطي.</p>
+      <input id="visitor" class="name-input" type="text" maxlength="16" placeholder="اسمك (اختياري)" />
+      <div class="name-actions">
+        <button class="btn primary" data-savevisitor>تمام</button>
+        <button class="btn ghost" data-skipvisitor>تخطي</button>
+      </div>
+    </div>` : ""}
 
     <div class="streak-card">
       <div class="streak-main">
