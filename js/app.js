@@ -1,5 +1,6 @@
 import { store, dayKey, addDays } from "./store.js";
 import { SKILLS, LEVELS, ROADMAP, SHOWS, SHOWS_NOTE, SENTENCES, GLOSSARY, TEST, KIDS, EAR, CHALLENGES, challengeOfDay } from "./data.js";
+import { SKILLS_T, SKILL_LABEL, PER_SKILL, TOTAL_Q, DIFF_LABEL, BANK, startRun, nextQuestion, record, scoreRun, scoreWriting, levelFor } from "./test.js";
 import { buildStageQuiz, quizVerdict } from "./quiz.js";
 import { BRAND } from "./brand.js";
 import { bearSVG, bearStage } from "./bear.js";
@@ -14,6 +15,8 @@ const levelObj = id => LEVELS.find(l => l.id === id) || LEVELS[0];
 const allItems = id => (ROADMAP[id] || []).flatMap(st => st.items);
 const findItem = id => allItems(lvl()).find(i => i.id === id) || Object.keys(ROADMAP).flatMap(k => allItems(k)).find(i => i.id === id);
 const bearName = () => (S().settings && S().settings.bearName) || BRAND.bearName;
+const visitorName = () => (S().settings && S().settings.name) || "";
+const nameAsked = () => Boolean(S().settings && S().settings.nameAsked);
 const route = () => (location.hash.replace(/^#\/?/, "") || "").trim() || (S().level ? "today" : "start");
 
 const NAV = [
@@ -200,7 +203,17 @@ views.start = () => `
         </button>`).join("")}
     </div>
 
-    <button class="btn ghost wide" data-go="test">مش عارفة مستواك؟ اختبار ٥ دقايق</button>
+    ${!nameAsked() ? `<div class="card name-ask">
+      <strong>قبل ما نبدأ — تحبي أسميك إيه؟</strong>
+      <p class="muted small">الاسم بيتحفظ على الجهاز ده لوحده، ومش بيتبعت لأي حد. لو مش عايزة، دوسي تخطي.</p>
+      <input id="visitor" class="name-input" type="text" maxlength="16" placeholder="اسمك (اختياري)" />
+      <div class="name-actions">
+        <button class="btn primary" data-savevisitor>تمام</button>
+        <button class="btn ghost" data-skipvisitor>تخطي</button>
+      </div>
+    </div>` : ""}
+
+    <button class="btn ghost wide" data-go="test">مش عارفة مستواك؟ اختبار مستوى حقيقي (٢٥ سؤال)</button>
 
     <a class="kids-entry" href="#/kids">
       <span class="kids-emoji">🧸</span>
@@ -243,9 +256,19 @@ views.today = () => {
     <div class="greet">
       <div>
         <p class="muted small">${new Date().toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" })}</p>
-        <h1>${greeting()}، جوجو</h1>
+        <h1>${greeting()}${visitorName() ? "، " + esc(visitorName()) : ""}</h1>
       </div>
     </div>
+
+    ${!nameAsked() ? `<div class="card name-ask">
+      <strong>أهلاً! تحبي أسميك إيه؟</strong>
+      <p class="muted small">الاسم بيتحفظ على الجهاز ده لوحده، ومش بيتبعت لأي حد. لو مش عايزة، دوسي تخطي.</p>
+      <input id="visitor" class="name-input" type="text" maxlength="16" placeholder="اسمك (اختياري)" />
+      <div class="name-actions">
+        <button class="btn primary" data-savevisitor>تمام</button>
+        <button class="btn ghost" data-skipvisitor>تخطي</button>
+      </div>
+    </div>` : ""}
 
     ${(() => {
       const stage = bearStage(Object.keys(s.done).length);
@@ -730,42 +753,120 @@ views.ear = () => {
 
 /* ---------------- اختبار المستوى ---------------- */
 
-let testIdx = 0;
-let testAnswers = [];
-let testDone = false;
+let testRun = null;
+let testPhase = "intro";
+let testWriting = "";
+let testResult = null;
+let testCur = null;
+let testSpoken = null;
 
 views.test = () => {
-  if (testDone) {
-    const score = testAnswers.filter((a, i) => a === TEST[i].a).length;
-    const rec = score <= 4 ? "beginner" : score <= 8 ? "intermediate" : "fluency";
+  const existing = lvl();
+  const existingObj = levelObj(existing);
+
+  if (testPhase === "intro" || !testRun) {
     return `
     <section class="test">
-      <div class="page-head"><div><h1>نتيجة الاختبار</h1><p class="muted">${ar(score)} من ${ar(TEST.length)}</p></div></div>
+      <div class="page-head">
+        <div><h1>اختبار المستوى</h1><p class="muted">بيحدد مستواك من A1 لـ C1 — مش تخمين</p></div>
+        ${miniBear(44)}
+        <button class="icon-btn" data-canceltest aria-label="إغلاق">✕</button>
+      </div>
       <div class="card result">
-        <p class="muted">المستوى اللي يناسبك دلوقتي</p>
-        <h2>${levelObj(rec).name} <span class="badge">${levelObj(rec).sub}</span></h2>
-        <p>${levelObj(rec).detail}</p>
-        <button class="btn primary wide" data-setlevel="${rec}">ابدئي بالمستوى ده</button>
-        <button class="btn ghost wide" data-go="start">اختاري بنفسك</button>
+        <strong>الاختبار بيقيس إيه؟</strong>
+        <p class="muted small">${ar(TOTAL_Q)} سؤال على ٤ مهارات — ${SKILLS_T.map(x => SKILL_LABEL[x]).join(" · ")} — وكمان مهمة كتابة قصيرة. الأسئلة بتبدأ سهلة وتصعّب لما تجاوبي صح، وتهدّي لما تغلطي، عشان توصلك لمستواك الحقيقي.</p>
+        <p class="muted small">مفيش وقت ولا ضغط. لو مش عارفة، خمّني — النتيجة بتوجه بس.</p>
+        ${existing ? `<p class="muted small">عندك دلوقتي: <strong>${existingObj.name} (${existingObj.sub})</strong> — تقدر تعيدي الاختبار، ومش هنتغيّر مستواك غير لو وافقتي.</p>` : ""}
+        <button class="btn primary wide" data-teststart>يلا نبدأ</button>
+        <button class="btn ghost wide" data-go="start">رجوع</button>
       </div>
     </section>`;
   }
-  const q = TEST[testIdx];
+
+  if (testPhase === "result" && testResult) {
+    const r = testResult;
+    const bandObj = levelObj(r.band.level);
+    const stage = (ROADMAP[r.band.level] || [])[0];
+    const w = r.writing;
+    return `
+    <section class="test">
+      <div class="page-head"><div><h1>نتيجتك</h1><p class="muted">${ar(r.answered)} سؤال + مهمة كتابة</p></div>${miniBear(44)}</div>
+      <div class="card result">
+        <p class="muted">المستوى اللي طالع من إجاباتك</p>
+        <h2>${bandObj.name} <span class="badge">${r.band.code}</span></h2>
+        <p>${bandObj.detail}</p>
+        <p class="muted small">الدرجة الموزونة ${ar(r.pct)}% · أعلى صعوبة جاوبتيها صح: ${r.topD ? DIFF_LABEL[r.topD] : "—"}</p>
+      </div>
+
+      <div class="card">
+        <strong>التفصيل مهارة مهارة</strong>
+        ${SKILLS_T.map(k => {
+          const p = r.per[k];
+          return `<div class="tskill"><span>${SKILL_LABEL[k]}</span><span class="muted small">${ar(p.correct)} من ${ar(p.n)}</span><span class="tpct">${ar(p.pct)}%</span></div>`;
+        }).join("")}
+        <div class="tskill"><span>كتابة</span><span class="muted small">${ar(w.words)} كلمة</span><span class="tpct">${ar(w.score)}%</span></div>
+        <p class="muted small">الكتابة تقدير تقريبي بس: بنقيس الطول (${w.words} كلمة)، وكلمات الربط (because / so / but)، وفعل في الماضي، وإن الجملة تبدأ بحرف كبير وتنتهي بنقطة. مش تصحيح لغوي.</p>
+      </div>
+
+      <div class="card">
+        <strong>تبدئي منين</strong>
+        <p>${stage ? `أول مرحلة في ${bandObj.name}: <span dir="auto">${esc(stage.title)}</span>` : "الخريطة هتوريكي الترتيب."}</p>
+        ${existing !== r.band.level ? `<div class="card warnbox">
+          <p class="muted small">عندك مستوى مسجّل: <strong>${existingObj.name} (${existingObj.sub})</strong> — النتيجة بتقول <strong>${bandObj.name} (${r.band.code})</strong>. تحبي نغيّره؟</p>
+          <div class="rr-actions">
+            <button class="btn primary sm" data-testconfirm>غيّريه للمستوى الجديد</button>
+            <button class="btn ghost sm" data-testkeep>سيبيه زي ما هو</button>
+          </div>
+        </div>` : `<button class="btn primary wide" data-setlevel="${r.band.level}">ابدئي من المستوى ده</button>`}
+        <button class="btn ghost wide" data-go="roadmap">شوفي الخريطة</button>
+        <button class="btn ghost wide" data-testagain>اختبري تاني</button>
+      </div>
+    </section>`;
+  }
+
+  if (testPhase === "write") {
+    return `
+    <section class="test">
+      <div class="page-head">
+        <div><h1>مهمة كتابة قصيرة</h1><p class="muted">آخر خطوة</p></div>
+        ${miniBear(42)}
+        <button class="icon-btn" data-canceltest aria-label="إغلاق">✕</button>
+      </div>
+      <div class="bar"><span style="width:100%"></span></div>
+      <div class="card qcard">
+        <p class="qtext" dir="ltr">Write five sentences about what you did last weekend.</p>
+        <p class="muted small">مش أقل من ٢٥ كلمة. بنحسب: الطول + إنك تستخدمي because أو so أو but + فعل في الماضي + إن الكتابة تبدأ بحرف كبير وتنتهي بنقطة.</p>
+        <textarea class="write-area" dir="auto" data-testwrite rows="6" placeholder="Last weekend I ...">${esc(testWriting)}</textarea>
+        <button class="btn primary wide" data-testwriting>خلّصت الاختبار</button>
+      </div>
+    </section>`;
+  }
+
+  const q = testCur || nextQuestion(testRun);
+  testCur = q;
+  if (!q) { testPhase = "write"; return views.test(); }
+  if (q.skill === "listening" && testSpoken !== q.id) {
+    testSpoken = q.id;
+    setTimeout(() => { if (testCur && testCur.id === q.id) tts.speak(q.say, { lang: "en-US", rate: 0.92 }); }, 300);
+  }
+  const done = testRun.asked.length;
   return `
   <section class="test">
     <div class="page-head">
-      <div><h1>اختبار سريع</h1><p class="muted">سؤال ${ar(testIdx + 1)} من ${ar(TEST.length)}</p></div>
+      <div><h1>اختبار المستوى</h1><p class="muted">سؤال ${ar(done + 1)} من ${ar(TOTAL_Q)} · ${SKILL_LABEL[q.skill]}</p></div>
       ${miniBear(42)}
       <button class="icon-btn" data-canceltest aria-label="إلغاء الاختبار">✕</button>
     </div>
-    <div class="bar"><span style="width:${Math.round((testIdx / TEST.length) * 100)}%"></span></div>
+    <div class="bar"><span style="width:${Math.round((done / TOTAL_Q) * 100)}%"></span></div>
     <div class="card qcard">
+      ${q.passage ? `<p class="qpassage" dir="ltr">${esc(q.passage)}</p>` : ""}
+      ${q.say ? `<button class="btn ghost sm" data-saylisten="${esc(q.say)}">🔊 اسمعي الجملة</button>` : ""}
       <p class="qtext" dir="ltr">${esc(q.q)}</p>
       <div class="opts">
         ${q.options.map((o, i) => `<button class="opt" data-ans="${i}" dir="ltr">${esc(o)}</button>`).join("")}
       </div>
     </div>
-    <p class="muted small">مفيش وقت ولا ضغط. لو مش عارفة، خمّني — النتيجة بتوجه بس.</p>
+    <p class="muted small">الأسئلة بتصعب وتسهّل حسب إجابتك — ده المقصود.</p>
   </section>`;
 };
 
@@ -1051,6 +1152,16 @@ views.settings = () => `
       <p class="muted small">الاسم بيظهر في كل مكان بيتكلم فيه الدب.</p>
     </div>
 
+    <div class="card name-card">
+      <label class="field-label" for="visitorname">اسمك إنتي</label>
+      <p class="muted small">بيظهر في التحية بس، ومحفوظ على الجهاز ده لوحده.</p>
+      <input id="visitorname" class="name-input" type="text" maxlength="16" value="${esc(visitorName())}" placeholder="اسمك" onfocus="this.select()" />
+      <div class="name-actions">
+        <button class="btn primary" data-savevisitor2>حفظ الاسم</button>
+        <button class="btn ghost" data-clearvisitor>مسح الاسم</button>
+      </div>
+    </div>
+
     <div class="card sound-card">
       <strong>الصوت</strong>
       <p class="muted small">كلام الدب بالإنجليزي والنغمات الصغيرة. لو قفلتيه، كل حاجة تفضل مكتوبة على الشاشة.</p>
@@ -1117,6 +1228,10 @@ async function render() {
 /* أول ضغطة من المستخدم بتفتح الصوت على الموبايل */
 document.addEventListener("pointerdown", () => tts.unlock(), { once: true, capture: true });
 document.addEventListener("keydown", () => tts.unlock(), { once: true, capture: true });
+
+document.addEventListener("input", (e) => {
+  if (e.target && e.target.matches && e.target.matches("[data-testwrite]")) testWriting = e.target.value;
+});
 
 document.addEventListener("focusin", (e) => {
   if (e.target && e.target.matches && e.target.matches(".write-area")) {
@@ -1198,6 +1313,32 @@ document.addEventListener("click", async (e) => {
   const t = e.target;
   const closest = sel => t.closest(sel);
 
+  if (closest("[data-savevisitor]")) {
+    const el = document.querySelector("#visitor");
+    await store.setName(el ? el.value : "");
+    const nm = store.visitorName();
+    toast(nm ? `أهلاً يا ${nm}!` : "تمام، مفيش اسم.");
+    render();
+    return;
+  }
+  if (closest("[data-skipvisitor]")) {
+    await store.skipName();
+    render();
+    return;
+  }
+  if (closest("[data-savevisitor2]")) {
+    const el = document.querySelector("#visitorname");
+    await store.setName(el ? el.value : "");
+    toast(store.visitorName() ? "الاسم اتحفظ." : "الاسم اتمسح.");
+    render();
+    return;
+  }
+  if (closest("[data-clearvisitor]")) {
+    await store.setName("");
+    toast("الاسم اتمسح.");
+    render();
+    return;
+  }
   if (closest("[data-savebear]")) {
     const input = document.querySelector("#bearname");
     const name = (input?.value || "").trim().replace(/\s+/g, " ").slice(0, 16);
@@ -1216,9 +1357,8 @@ document.addEventListener("click", async (e) => {
   }
 
   if (closest("[data-canceltest]")) {
-    testDone = false; testIdx = 0; testAnswers = [];
-    location.hash = "#/start";
-    render();
+    testPhase = "intro"; testRun = null; testCur = null; testResult = null; testWriting = "";
+    if (location.hash === "#/test") location.hash = "#/start"; else render();
     return;
   }
 
@@ -1444,12 +1584,49 @@ document.addEventListener("click", async (e) => {
   }
 
   const ans = closest("[data-ans]");
-  if (ans) {
-    if (Number(ans.dataset.ans) === TEST[testIdx].a) cheer();
-    testAnswers[testIdx] = Number(ans.dataset.ans);
-    if (testIdx + 1 >= TEST.length) { testDone = true; await store.setTestResult(testAnswers.filter((a, i) => a === TEST[i].a).length); }
-    else testIdx++;
+  if (ans && testRun && testCur) {
+    const ok = record(testRun, testCur, Number(ans.dataset.ans));
+    if (ok) cheer();
+    testCur = null;
+    if (!nextQuestion(testRun)) testPhase = "write";
     render();
+    return;
+  }
+
+  if (closest("[data-teststart]")) {
+    testRun = startRun(); testPhase = "q"; testResult = null; testWriting = ""; testCur = null; testSpoken = null;
+    render();
+    return;
+  }
+  if (closest("[data-saylisten]")) {
+    const b = closest("[data-saylisten]");
+    tts.speak(b.dataset.saylisten, { lang: "en-US", rate: 0.92 });
+    return;
+  }
+  if (closest("[data-testwriting]")) {
+    const area = document.querySelector("[data-testwrite]");
+    if (area) testWriting = area.value;
+    testResult = scoreRun(testRun, testWriting);
+    await store.setTestResult({ level: testResult.band.level, code: testResult.band.code, pct: testResult.pct, per: testResult.per, writing: testResult.writing, at: new Date().toISOString() });
+    testPhase = "result";
+    render();
+    return;
+  }
+  if (closest("[data-testagain]")) {
+    testRun = startRun(); testPhase = "q"; testResult = null; testWriting = ""; testCur = null; testSpoken = null;
+    render();
+    return;
+  }
+  if (closest("[data-testconfirm]")) {
+    if (testResult) { await store.setLevel(testResult.band.level); toast("تمام. المستوى اتغيّر."); }
+    testPhase = "intro"; testRun = null;
+    location.hash = "#/roadmap";
+    return;
+  }
+  if (closest("[data-testkeep]")) {
+    toast("سيبنا مستواك زي ما هو.");
+    testPhase = "intro"; testRun = null;
+    location.hash = "#/roadmap";
     return;
   }
 

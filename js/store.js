@@ -27,7 +27,7 @@ function emptyState() {
     challenge: { date: null, done: false },
     quizzes: {},
     kids: { age: "6-8" },
-    settings: { rate: 1, bearName: "", sound: true },
+    settings: { rate: 1, bearName: "", sound: true, name: "", nameAsked: false },
     notes: {},
     read: {},
     cups: { counts: { beginner: 0, intermediate: 0, fluency: 0 }, log: [], lastKey: "" }
@@ -71,7 +71,7 @@ export function createStore(adapter) {
     state.quizzes = state.quizzes || {};
     state.challenge = Object.assign({ date: null, done: false }, state.challenge || {});
     state.points = state.points || 0;
-    state.settings = Object.assign({ rate: 1, bearName: "", sound: true }, state.settings || {});
+    state.settings = Object.assign({ rate: 1, bearName: "", sound: true, name: "", nameAsked: false }, state.settings || {});
     state.kids = Object.assign({ age: "6-8" }, state.kids || {});
     state.notes = state.notes || {};
     state.read = state.read || {};
@@ -96,6 +96,10 @@ export function createStore(adapter) {
     async setBearName(name) { state.settings.bearName = name || ""; await persist(); },
     async resetBearName() { state.settings.bearName = ""; await persist(); },
     async setSound(on) { state.settings.sound = Boolean(on); await persist(); },
+    async setName(name) { state.settings.name = String(name || "").trim().slice(0, 16); state.settings.nameAsked = true; await persist(); },
+    async skipName() { state.settings.name = ""; state.settings.nameAsked = true; await persist(); },
+    visitorName() { return state.settings.name || ""; },
+    nameAsked() { return Boolean(state.settings.nameAsked); },
     soundOn() { return state.settings.sound !== false; },
 
     isDone(itemId) { return Boolean(state.done[itemId]); },
