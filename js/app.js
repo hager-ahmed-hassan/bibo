@@ -194,9 +194,9 @@ function setTip(i) {
   if (!el) return;
   tipIdx = ((i % TIPS.length) + TIPS.length) % TIPS.length;
   el.textContent = TIPS[tipIdx];
-  el.classList.remove("tip-fade");
-  void el.offsetWidth;
-  el.classList.add("tip-fade");
+  card.classList.remove("tip-pop");
+  void card.offsetWidth;
+  card.classList.add("tip-pop");
 }
 
 function nextTip() { setTip(tipIdx + 1); }
@@ -336,15 +336,12 @@ views.today = () => {
             ? sadMessage(s.streak.last)
             : `أنا ${bearName()}. خدي أول مهمة وأنا هستناك.`;
       return `<div class="mascot">
+        <div class="tip-bubble" data-tipcard ${tipClosed() ? "hidden" : ""}>
+          <button class="tip-x" type="button" data-tipclose aria-label="إغلاق النصيحة">×</button>
+          <p class="tip-text" data-tiptext dir="auto">${TIPS[tipIdx % TIPS.length]}</p>
+        </div>
         <div class="mascot-bear" data-bearpoke="today">${bearSVG({ size: 76 + stage * 14, mood, stage })}</div>
         <div class="mascot-bubble"><strong>${bearName()}</strong><p dir="auto">${line}</p></div>
-      </div>
-      <div class="tip-card" data-tipcard ${tipClosed() ? "hidden" : ""}>
-        <div class="tip-head">
-          <span class="tip-badge">نصيحة من ${bearName()}</span>
-          <button class="tip-x" type="button" data-tipclose aria-label="إغلاق النصيحة">×</button>
-        </div>
-        <p class="tip-text" data-tiptext dir="auto">${TIPS[tipIdx % TIPS.length]}</p>
       </div>`;
     })()}
 

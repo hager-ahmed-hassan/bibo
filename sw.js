@@ -1,5 +1,5 @@
 /* Service worker: بيخلي الموقع يفتح من غير نت بعد أول زيارة. */
-const CACHE = "bibo-v5";
+const CACHE = "bibo-v6";
 const ASSETS = [
   "./",
   "./index.html",

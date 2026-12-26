@@ -727,28 +727,49 @@ body.kids-mode .write-actions .btn { min-height: 44px; }
 @media (prefers-reduced-motion: reduce) {
   .bear, .bear * { animation: none !important; transition: none !important; }
   .mascot-bear { animation: none !important; }
-  .tip-fade { animation: none !important; }
+  .tip-bubble.tip-pop { animation: none !important; }
 }
 
 
-/* ---------------- الدب في صفحة النهاردة: طفو خفيف + فقاعة النصايح ---------------- */
+/* ---------------- الدب في صفحة النهاردة: طفو خفيف + فقاعة كلام من الدب ---------------- */
 .mascot-bear { animation: bearFloat 5.5s ease-in-out infinite; }
 @keyframes bearFloat { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-4px) } }
 
-.tip-card {
-  margin: 0 0 12px; background: #fffdf5; border: 1px solid #f1e3c6; border-radius: 16px;
-  padding: 10px 12px; box-shadow: var(--shadow);
+.mascot { flex-wrap: wrap; }
+
+/* فقاعة كلام حقيقية بذيل واصل للدب — فوق راسه على الموبايل */
+.tip-bubble {
+  position: relative; order: -1; flex: 1 1 100%;
+  background: #fff; border: 1px solid #f0e2c8; border-radius: 16px;
+  padding: 9px 14px 9px 36px;
+  box-shadow: 0 6px 14px rgba(120, 90, 50, .08);
+  transform-origin: 88% 100%;
 }
-.tip-card[hidden] { display: none; }
-.tip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
-.tip-badge { font-size: 11.5px; font-weight: 800; color: #a9701a; }
+.tip-bubble[hidden] { display: none; }
+.tip-bubble::after {
+  content: ""; position: absolute; right: 30px; bottom: -7px; width: 13px; height: 13px;
+  background: #fff; border-right: 1px solid #f0e2c8; border-bottom: 1px solid #f0e2c8;
+  transform: rotate(45deg); border-bottom-right-radius: 3px;
+}
+.tip-bubble.tip-pop { animation: tipPop .34s cubic-bezier(.2,.9,.3,1); }
+@keyframes tipPop { from { opacity: 0; transform: scale(.92) translateY(5px) } to { opacity: 1; transform: none } }
+
 .tip-x {
-  flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; border: 1px solid #f0e2c8;
-  background: #fff; color: #8a7a63; font-size: 17px; line-height: 1; display: grid; place-items: center; padding: 0;
+  position: absolute; top: 6px; left: 6px; width: 24px; height: 24px; border-radius: 50%;
+  border: 1px solid #f0e2c8; background: #fff; color: #8a7a63; font-size: 16px; line-height: 1;
+  display: grid; place-items: center; padding: 0;
 }
 .tip-text { font-size: 13px; color: #4b463e; line-height: 1.6; }
-.tip-fade { animation: tipIn .28s ease; }
-@keyframes tipIn { from { opacity: 0; transform: translateY(3px) } to { opacity: 1; transform: none } }
+
+/* على الشاشات الأوسع تفضل جنب الدب بدل فوقه */
+@media (min-width: 700px) {
+  .tip-bubble { order: 0; flex: 0 1 340px; transform-origin: 100% 50%; }
+  .tip-bubble::after {
+    right: -7px; bottom: 18px; border: 0;
+    border-top: 1px solid #f0e2c8; border-right: 1px solid #f0e2c8;
+    border-radius: 0; border-top-right-radius: 3px;
+  }
+}
 
 /* دب صغير في هيدر الصفحات */
 .mini-bear { display: inline-flex; flex: 0 0 auto; align-self: flex-start; }
