@@ -105,6 +105,24 @@ function cheer(scope) {
 }
 
 let clapUntil = 0;
+let wrongUntil = 0;
+
+/* اهتزاز وميل لأي إجابة غلط — على نفس الدب الظاهر */
+function bearWrong(scope) {
+  wrongUntil = Date.now() + 640;
+  let el = null;
+  if (scope && scope.querySelector) el = scope.querySelector(".bear-full");
+  if (!el) {
+    const all = [...document.querySelectorAll(".bear-full")];
+    el = all.find(n => n.getBoundingClientRect().width > 0) || all[0] || null;
+  }
+  if (!el) return;
+  el.classList.remove("wrong");
+  void el.getBoundingClientRect();
+  el.classList.add("wrong");
+  clearTimeout(el._wrongT);
+  el._wrongT = setTimeout(() => el.classList.remove("wrong"), 640);
+}
 
 /* تصفيقة سريعة لأي إجابة صح — بتشتغل على أي دب جسمه كامل ظاهر */
 function bearClap(scope) {
@@ -1219,6 +1237,7 @@ async function render() {
   appEl.innerHTML = shell(html);
   fixLatinDir(appEl);
   if (Date.now() < clapUntil) bearClap();
+  if (Date.now() < wrongUntil) bearWrong();
   if (Date.now() < cheerUntil && cheerText) {
     const bub = document.querySelector(".bear-bubble p, .mascot-bubble p");
     if (bub) bub.textContent = cheerText;
@@ -1595,6 +1614,7 @@ document.addEventListener("click", async (e) => {
     const [qi, oi] = earAns.dataset.earans.split(":").map(Number);
     const q = EAR[lvl()][earIdx % EAR[lvl()].length].questions[qi];
     earAns.classList.add(oi === q.a ? "right" : "wrong");
+    if (oi !== q.a) bearWrong();
     if (oi !== q.a) earAns.parentElement.querySelectorAll(".opt")[q.a].classList.add("right");
     return;
   }
@@ -1663,6 +1683,7 @@ document.addEventListener("click", async (e) => {
       render();
     } else {
       chalAns.classList.add("wrong");
+      bearWrong();
       toast("مش دي. جرّبي تاني، مفيش حاجة بتتحسب عليكي.");
     }
     return;
@@ -1702,6 +1723,7 @@ document.addEventListener("click", async (e) => {
       render();
     } else {
       bearAns.classList.add("wrong");
+      bearWrong();
       toast("مش دي. جرّب تاني — بيبو مش مستعجل.");
     }
     return;
@@ -1801,6 +1823,7 @@ document.addEventListener("click", async (e) => {
     const ok = gameAns.dataset.gameans === kidGame.options[0].w;
     if (ok) cheer();
     gameAns.classList.add(ok ? "right" : "wrong");
+    if (!ok) bearWrong();
     toast(ok ? "برافو! 🎉" : "قربتي. جرّبي تاني 🤍");
     return;
   }

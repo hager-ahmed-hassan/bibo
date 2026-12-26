@@ -1,5 +1,5 @@
 /* Service worker: بيخلي الموقع يفتح من غير نت بعد أول زيارة. */
-const CACHE = "bibo-v2";
+const CACHE = "bibo-v3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -13,6 +13,8 @@ const ASSETS = [
   "./js/brand.js",
   "./js/bear.js",
   "./js/cups.js",
+  "./assets/bear.webp",
+  "./assets/bear-head.webp",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon-maskable-512.png"

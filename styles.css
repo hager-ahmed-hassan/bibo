@@ -687,38 +687,42 @@ body.kids-mode .write-actions .btn { min-height: 44px; }
 .kid-write p { font-size: 14px; color: #4a3417; }
 .kid-write small { display: block; margin-bottom: 6px; font-size: 12px; color: #97764a; }
 
-/* ---------------- الدب الكامل: وضعيات وحركات ---------------- */
+/* ---------------- الدب (صورة): وضعيات وحركات ---------------- */
+.bear { display: block; object-fit: contain; transform-origin: 50% 92%; backface-visibility: hidden; }
 .bear-full { overflow: visible; }
-.bear-arm, .bear-leg, .bear-head, .bear-body { transform-box: fill-box; }
-.bear-arm-l { transform-origin: 92% 6%; }
-.bear-arm-r { transform-origin: 8% 6%; }
-.bear-head { transform-origin: 50% 88%; }
-.bear-body { transform-origin: 50% 100%; }
-.bear-leg-l, .bear-leg-r { transform-origin: 50% 12%; }
 
-/* وضعية الحزن: راس مايل ودراعين مرخية */
-.bear-sad .bear-head { transform: rotate(3deg) translateY(1.5px); }
-.bear-sad .bear-arm-l { transform: rotate(-7deg); }
-.bear-sad .bear-arm-r { transform: rotate(7deg); }
-.bear-sad .bear-body { transform: scaleY(.985); }
+/* حزن: مايل شوية وهادي */
+.bear-sad { transform: rotate(-3deg) scale(.97); }
 
-/* تصفيق: دراعين مع بعض وبره مرتين + نطة صغيرة */
-.bear.clap { animation: bearHop .5s ease-in-out; }
-.bear.clap .bear-arm-l { animation: bearClapL .5s ease-in-out; }
-.bear.clap .bear-arm-r { animation: bearClapR .5s ease-in-out; }
-@keyframes bearClapL { 0%,100%{transform:rotate(0)} 22%{transform:rotate(-52deg)} 46%{transform:rotate(-14deg)} 72%{transform:rotate(-52deg)} }
-@keyframes bearClapR { 0%,100%{transform:rotate(0)} 22%{transform:rotate(52deg)} 46%{transform:rotate(14deg)} 72%{transform:rotate(52deg)} }
-@keyframes bearHop { 0%,100%{transform:translateY(0)} 40%{transform:translateY(-5px)} }
+/* صح: نطة وتكبير */
+.bear.clap { animation: bearHopScale .62s cubic-bezier(.2,.9,.25,1); }
+@keyframes bearHopScale {
+  0% { transform: translateY(0) scale(1) }
+  25% { transform: translateY(-12px) scale(1.09) }
+  50% { transform: translateY(0) scale(.97) }
+  70% { transform: translateY(-6px) scale(1.05) }
+  100% { transform: translateY(0) scale(1) }
+}
 
-/* تلوّح لما تدوسي عليه */
-.bear.poked .bear-arm-r { animation: bearWave .65s ease-in-out; }
-@keyframes bearWave { 0%,100%{transform:rotate(0)} 25%{transform:rotate(-30deg)} 55%{transform:rotate(-8deg)} 80%{transform:rotate(-26deg)} }
+/* غلط: اهتزاز وميل */
+.bear.wrong { animation: bearShake .62s ease-in-out; }
+@keyframes bearShake {
+  0%,100% { transform: translateX(0) rotate(0) }
+  12% { transform: translateX(-6px) rotate(-4deg) }
+  28% { transform: translateX(6px) rotate(4deg) }
+  44% { transform: translateX(-5px) rotate(-3deg) }
+  60% { transform: translateX(5px) rotate(3deg) }
+  78% { transform: translateX(-2px) rotate(-1.5deg) }
+}
 
-/* بتتكلم: راس بتوافق ودراع بتشاور */
-.bear.talking .bear-head { animation: bearNod 1.5s ease-in-out; }
-.bear.talking .bear-arm-l { animation: bearPoint 1.5s ease-in-out; }
-@keyframes bearNod { 0%,100%{transform:rotate(0)} 30%{transform:rotate(-3deg)} 65%{transform:rotate(2deg)} }
-@keyframes bearPoint { 0%,100%{transform:rotate(0)} 40%{transform:rotate(-14deg)} 70%{transform:rotate(-4deg)} }
+/* بتتكلم: نطة خفيفة */
+.bear.talking { animation: bearBob 1.4s ease-in-out; }
+@keyframes bearBob {
+  0%,100% { transform: translateY(0) scale(1) }
+  30% { transform: translateY(-4px) scale(1.02) }
+  60% { transform: translateY(0) scale(1) }
+  80% { transform: translateY(-2px) scale(1.01) }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .bear, .bear * { animation: none !important; transition: none !important; }
