@@ -163,6 +163,52 @@ function bearSay(kind, el) {
   } else toast(line);
 }
 
+/* ---------------- نصايح الدب في صفحة النهاردة ---------------- */
+/* كل نصيحة مربوطة بقسم حقيقي في الموقع — مفيش كلام عام */
+const TIPS = [
+  "درس النهاردة عشر دقايق بس. ابدئي بيه، وبعدها سيبيه لبكرة.",
+  "مش فاكرة كلمة؟ افتحي الكلمات وسمعيها بصوت عالي بدل ما تقريها في سرك.",
+  "القراءة مش امتحان. اقري الجملة بصوت مسموع مرة، وبعدها بصي على الترجمة.",
+  "الرودماب مرتّب على مستواك بالترتيب. متقفزي خطوة عشان متتوهيش.",
+  "اختبار المستوى بيظبط المسار كله. لو حسيتيه صعب، اعمليه تاني بعد أسبوعين.",
+  "الكاسات بتمشي بالأسابيع. يوم واحد مش كفاية، بس كل يوم بيضيف.",
+  "الكتابة أهم من السرعة: جملة واحدة مكتوبة صح أحسن من عشرة محفوظة.",
+  "الاستماع شغّليه وانتي ماشية. الودن بتتعلم من غير مجهود منك.",
+  "متعمليش كل حاجة مرة واحدة. مهمة واحدة في اليوم والكلام بيكمل.",
+  "الغلط جزء من التعلم، مش علامة عليكِ. كملي وبس.",
+  "لو تعبتي، خدي راحة يوم. السلسلة مش أهم من دماغك.",
+  "كلمة جديدة كل يوم = ٣٦٥ كلمة في السنة. ده الفرق كله."
+];
+
+let tipIdx = 0;
+let tipTimer = null;
+
+function tipClosed() {
+  try { return sessionStorage.getItem("bibo.tipclosed") === "1"; } catch (e) { return false; }
+}
+
+function setTip(i) {
+  const card = document.querySelector("[data-tipcard]");
+  if (!card) return;
+  const el = card.querySelector("[data-tiptext]");
+  if (!el) return;
+  tipIdx = ((i % TIPS.length) + TIPS.length) % TIPS.length;
+  el.textContent = TIPS[tipIdx];
+  el.classList.remove("tip-fade");
+  void el.offsetWidth;
+  el.classList.add("tip-fade");
+}
+
+function nextTip() { setTip(tipIdx + 1); }
+
+function startTips() {
+  clearInterval(tipTimer);
+  tipTimer = null;
+  const card = document.querySelector("[data-tipcard]");
+  if (!card || card.hidden) return;
+  tipTimer = setInterval(nextTip, 8000);
+}
+
 /* ---------------- اليوم ---------------- */
 async function ensureDaily() {
   const s = S();
@@ -302,6 +348,13 @@ views.today = () => {
       return `<div class="mascot">
         <div class="mascot-bear" data-bearpoke="today">${bearSVG({ size: 76 + stage * 14, mood, stage })}</div>
         <div class="mascot-bubble"><strong>${bearName()}</strong><p dir="auto">${line}</p></div>
+      </div>
+      <div class="tip-card" data-tipcard ${tipClosed() ? "hidden" : ""}>
+        <div class="tip-head">
+          <span class="tip-badge">💡 نصيحة من ${bearName()}</span>
+          <button class="tip-x" type="button" data-tipclose aria-label="إغلاق النصيحة">×</button>
+        </div>
+        <p class="tip-text" data-tiptext dir="auto">${TIPS[tipIdx % TIPS.length]}</p>
       </div>`;
     })()}
 
@@ -1224,6 +1277,8 @@ function shell(html) {
 }
 
 async function render() {
+  clearInterval(tipTimer);
+  tipTimer = null;
   const r = route();
   const [base, param] = r.split("/");
   document.body.classList.toggle("kids-mode", base === "kids");
@@ -1238,6 +1293,7 @@ async function render() {
   fixLatinDir(appEl);
   if (Date.now() < clapUntil) bearClap();
   if (Date.now() < wrongUntil) bearWrong();
+  startTips();
   if (Date.now() < cheerUntil && cheerText) {
     const bub = document.querySelector(".bear-bubble p, .mascot-bubble p");
     if (bub) bub.textContent = cheerText;
@@ -1420,8 +1476,22 @@ document.addEventListener("click", async (e) => {
     return;
   }
 
+  const tipClose = closest("[data-tipclose]");
+  if (tipClose) {
+    const card = tipClose.closest("[data-tipcard]");
+    if (card) card.hidden = true;
+    try { sessionStorage.setItem("bibo.tipclosed", "1"); } catch (e) {}
+    clearInterval(tipTimer);
+    tipTimer = null;
+    return;
+  }
+
   const poke = closest("[data-bearpoke]");
-  if (poke) { bearSay("poke", poke); return; }
+  if (poke) {
+    if (poke.dataset.bearpoke === "today") nextTip();
+    bearSay("poke", poke);
+    return;
+  }
 
   const nav = closest("[data-go]");
   if (nav) { location.hash = "#/" + nav.dataset.go; return; }

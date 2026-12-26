@@ -726,7 +726,29 @@ body.kids-mode .write-actions .btn { min-height: 44px; }
 
 @media (prefers-reduced-motion: reduce) {
   .bear, .bear * { animation: none !important; transition: none !important; }
+  .mascot-bear { animation: none !important; }
+  .tip-fade { animation: none !important; }
 }
+
+
+/* ---------------- الدب في صفحة النهاردة: طفو خفيف + فقاعة النصايح ---------------- */
+.mascot-bear { animation: bearFloat 5.5s ease-in-out infinite; }
+@keyframes bearFloat { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-4px) } }
+
+.tip-card {
+  margin: 0 0 12px; background: #fffdf5; border: 1px solid #f1e3c6; border-radius: 16px;
+  padding: 10px 12px; box-shadow: var(--shadow);
+}
+.tip-card[hidden] { display: none; }
+.tip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.tip-badge { font-size: 11.5px; font-weight: 800; color: #a9701a; }
+.tip-x {
+  flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; border: 1px solid #f0e2c8;
+  background: #fff; color: #8a7a63; font-size: 17px; line-height: 1; display: grid; place-items: center; padding: 0;
+}
+.tip-text { font-size: 13px; color: #4b463e; line-height: 1.6; }
+.tip-fade { animation: tipIn .28s ease; }
+@keyframes tipIn { from { opacity: 0; transform: translateY(3px) } to { opacity: 1; transform: none } }
 
 /* دب صغير في هيدر الصفحات */
 .mini-bear { display: inline-flex; flex: 0 0 auto; align-self: flex-start; }
