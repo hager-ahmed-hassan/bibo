@@ -351,7 +351,7 @@ views.today = () => {
       </div>
       <div class="tip-card" data-tipcard ${tipClosed() ? "hidden" : ""}>
         <div class="tip-head">
-          <span class="tip-badge">💡 نصيحة من ${bearName()}</span>
+          <span class="tip-badge">نصيحة من ${bearName()}</span>
           <button class="tip-x" type="button" data-tipclose aria-label="إغلاق النصيحة">×</button>
         </div>
         <p class="tip-text" data-tiptext dir="auto">${TIPS[tipIdx % TIPS.length]}</p>
