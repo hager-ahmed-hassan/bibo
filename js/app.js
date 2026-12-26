@@ -4,6 +4,7 @@ import { buildStageQuiz, quizVerdict } from "./quiz.js";
 import { BRAND } from "./brand.js";
 import { bearSVG, bearStage } from "./bear.js";
 import { tts, asr, compareSpeech, chime } from "./speech.js";
+import { placeCups, cupSVG, cupAt, daysToNextCup, cupLabel, TIERS, CUP_TOTAL } from "./cups.js";
 
 const appEl = document.getElementById("app");
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -47,6 +48,7 @@ const BEAR_LINES = {
     task: ["Nice work.", "One step done.", "That is progress.", "Good. Keep it steady."],
     day: ["That is the whole day. Well done.", "All three done. That counts.", "Good day's work."],
     streak: ["A few days in a row now. That is how it sticks.", "The streak is growing. Quietly, steadily."],
+    cup: ["A full week, seven days running. Quietly proud of you.", "That is a week of showing up. It counts.", "Seven days. This is how it turns into a habit."],
     sad: ["وحشتني… فينك؟", "افتقدتك الفترة اللي فاتت.", "وحشتني. نكمل من هنا؟"]
   },
   kids: {
@@ -54,6 +56,7 @@ const BEAR_LINES = {
     task: ["Good job!", "Yay! You did it!", "Nice work!"],
     day: ["Yay! You did it!", "Amazing. The whole day is done.", "See you tomorrow!"],
     streak: ["You are on a roll!"],
+    cup: ["Wow! A new cup!", "Yay! Seven days! Here is a cup for you!"],
     sad: ["وحشتني… فينك؟", "افتقدتك الفترة اللي فاتت."]
   }
 };
@@ -219,6 +222,8 @@ views.today = () => {
       </div>
     </div>
 
+    ${cupsEntry()}
+
     <div class="card progress-card">
       <div class="progress-top">
         <strong>مهام النهاردة</strong>
@@ -277,6 +282,108 @@ views.today = () => {
   </section>`;
 };
 
+function cupsEntry() {
+  const count = store.cupCount();
+  const left = daysToNextCup(S().streak.count || 0);
+  const next = cupAt(count + 1);
+  const tier = next ? next.tier : "big";
+  const label = count
+    ? `${ar(count)} كأس · فاضل ${ar(left)} ${left === 1 ? "يوم" : "أيام"} على ${cupLabel(tier)}`
+    : `أول كأس بعد ${ar(left)} ${left === 1 ? "يوم" : "أيام"} — كل أسبوع كامل بكأس`;
+  return `<a class="cups-entry" href="#/cups">
+    <span class="ce-cup">${cupSVG(tier, { size: 46, filled: false, id: "entry" })}</span>
+    <div><strong>خزانة الكاسات</strong><p>${label}</p></div>
+    <span class="chev">‹</span>
+  </a>`;
+}
+
+views.cups = () => {
+  const s = S();
+  const level = lvl();
+  const count = store.cupCount(level);
+  const log = store.cupLog(level);
+  const stages = placeCups(count);
+  const road = ROADMAP[level] || [];
+  const topped = count >= CUP_TOTAL;
+  const left = daysToNextCup(s.streak.count || 0);
+  const nextCup = cupAt(count + 1);
+  const lastCup = count ? cupAt(count) : null;
+  const inWeek = s.streak.count ? (s.streak.count % 7 === 0 ? 7 : s.streak.count % 7) : 0;
+  const dateOf = idx => {
+    const e = log.find(c => c.index === idx);
+    return e && e.at ? new Date(e.at).toLocaleDateString("ar-EG", { day: "numeric", month: "long" }) : "";
+  };
+
+  return `
+  <section class="cups">
+    <div class="page-head">
+      <div>
+        <h1>خزانة الكاسات</h1>
+        <p class="muted">${levelObj(level).name} · ${ar(count)} من ${ar(CUP_TOTAL)} كأس</p>
+      </div>
+      <button class="btn ghost sm" data-go="today">النهاردة</button>
+    </div>
+
+    <div class="cup-hero">
+      <div class="cup-hero-art">${cupSVG(lastCup ? lastCup.tier : "brass", { size: 104, filled: Boolean(lastCup), id: "hero" })}</div>
+      <div class="cup-hero-text">
+        <strong>${topped ? "خدتي كأس المستوى الكبير" : lastCup ? `آخر كأس: ${TIERS[lastCup.tier].ar}` : "لسه مفيش كاسات"}</strong>
+        <p>${topped
+          ? "خلصتي كل مراحل المستوى ده."
+          : `فاضل ${ar(left)} ${left === 1 ? "يوم" : "أيام"} على ${nextCup ? cupLabel(nextCup.tier) : "الكأس الجاي"}`}</p>
+        <div class="cup-week">${[0, 1, 2, 3, 4, 5, 6].map(i => `<span class="cw-dot ${i < inWeek ? "on" : ""}"></span>`).join("")}</div>
+        <span class="muted small">كل أسبوع ٧ أيام فيهم مهمة واحدة على الأقل = كأس. يوم يفوت، الأسبوع يبدأ من أول.</span>
+      </div>
+    </div>
+
+    ${stages.map((st, i) => {
+      const meta = road[i] || { title: `المرحلة ${i + 1}`, weeks: "" };
+      return `<article class="cup-stage ${st.complete ? "done" : ""} ${st.open ? "" : "locked"}">
+        <div class="cup-stage-head">
+          <span class="cs-num">${ar(i + 1)}</span>
+          <div class="cs-text">
+            <strong>${esc(meta.title)}</strong>
+            <p class="muted small">${st.open ? `${ar(esc(meta.weeks || ""))}${meta.weeks ? " · " : ""}${ar(st.earned)} من ${ar(st.need)} كأس` : "بتفتح لما المرحلة اللي قبلها تخلص"}</p>
+          </div>
+          ${st.complete ? `<span class="cs-badge">مكتملة ✓</span>` : st.open ? "" : `<span class="cs-lock">🔒</span>`}
+        </div>
+        <div class="cup-row">
+          ${st.cups.map(c => `<div class="cup-cell ${c.filled ? "filled" : "empty"}">
+            ${cupSVG(c.tier, { size: 58, filled: c.filled, id: `${i}-${c.index}` })}
+            <span class="cup-name">${TIERS[c.tier].ar}</span>
+            <span class="cup-when">${c.filled ? dateOf(c.index) : st.open ? "محتاجة أسبوع كامل" : "مقفولة"}</span>
+          </div>`).join("")}
+        </div>
+      </article>`;
+    }).join("")}
+
+    ${topped ? `<div class="card cup-next">
+      <strong>المستوى ده خلص 🎉</strong>
+      <p class="muted small">الكأس الكبير معناه إنك عديتي كل مراحل ${levelObj(level).name}. المستوى اللي بعده مستنيكي.</p>
+      <a class="btn primary wide" href="#/start">اختاري المستوى اللي بعده</a>
+    </div>` : ""}
+  </section>`;
+};
+
+function showCupEarned(cup) {
+  const tier = (cupAt(cup.index) || {}).tier || "brass";
+  const kids = document.body.classList.contains("kids-mode");
+  const el = document.createElement("div");
+  el.className = "cup-modal";
+  el.innerHTML = `<div class="cup-modal-card">
+    <div class="cm-art">${cupSVG(tier, { size: 128, id: "earn" })}</div>
+    <h2>${cupLabel(tier)}</h2>
+    <p class="cm-line">${kids ? "سبع أيام ورا بعض. كأس جديد ليكي!" : "أسبوع كامل ورا بعض. ده مش صغير خالص."}</p>
+    <p class="muted small">كأس ${ar(cup.index)} من ${ar(CUP_TOTAL)} في مستوى ${esc(levelObj(cup.level).name)}. اللي بعده بيحتاج أسبوع كمان.</p>
+    <button class="btn primary wide" data-cupclose>تمام</button>
+  </div>`;
+  document.body.appendChild(el);
+  el.querySelector("[data-cupclose]").onclick = () => el.remove();
+  el.onclick = e => { if (e.target === el) el.remove(); };
+  if (kids) celebrate();
+  bearSay("cup");
+}
+
 views.roadmap = () => {
   const s = S();
   const stages = ROADMAP[s.level];
@@ -298,6 +405,8 @@ views.roadmap = () => {
       </div>
       <button class="btn ghost sm" data-go="start">تغيير</button>
     </div>
+
+    ${cupsEntry()}
 
     <div class="card overall">
       <div class="progress-top"><strong>المستوى كله</strong><span class="muted small">${ar(doneTotal)} من ${ar(items.length)}</span></div>
@@ -817,6 +926,12 @@ views.settings = () => `
       <p class="muted small">الاسم بيظهر في كل مكان بيتكلم فيه الدب.</p>
     </div>
 
+    <div class="card danger-card">
+      <strong>مسح كل التقدم</strong>
+      <p class="muted small">المهام والكاسات والكلمات والنقط هتتمسح من الجهاز. اسم الدب بيفضل زي ما هو.</p>
+      <button class="btn ghost" data-resetall>امسحي كل حاجة</button>
+    </div>
+
     <div class="card about-card">
       <strong>${BRAND.appName} · ${BRAND.tagline}</strong>
       <p class="muted small">التقدم والكلمات والإعدادات محفوظة في المتصفح على الجهاز ده. لو مسحت بيانات الموقع هترجع من الأول.</p>
@@ -939,6 +1054,19 @@ document.addEventListener("click", async (e) => {
     return;
   }
 
+  const cupClose = closest("[data-cupclose]");
+  if (cupClose) { cupClose.closest(".cup-modal")?.remove(); return; }
+
+  const resetAll = closest("[data-resetall]");
+  if (resetAll) {
+    if (!window.confirm("هيتمسح كل التقدم: المهام، الكاسات، الكلمات، والنقط. الاسم بيفضل. نكمل؟")) return;
+    await store.resetAll();
+    location.hash = "#/start";
+    await render();
+    toast("اتمسح كله. صفحة جديدة.");
+    return;
+  }
+
   const poke = closest("[data-bearpoke]");
   if (poke) { bearSay("poke", poke); return; }
 
@@ -971,11 +1099,15 @@ document.addEventListener("click", async (e) => {
       await store.setDone(id, true);
       await store.completeDaily(id);
       await store.touchStreak();
+      const cup = await store.maybeAwardCup();
       toast(pick(MSG.task));
       const streak = S().streak;
       if (store.dailyAllDone()) { toast(pick(MSG.day)); bearSay("day"); }
       else bearSay("task");
       if ([3, 7, 14, 30].includes(streak.count)) setTimeout(() => bearSay("streak"), 1400);
+      render();
+      if (cup) setTimeout(() => showCupEarned(cup), 900);
+      return;
     } else {
       await store.setDone(id, false);
       await store.uncompleteDaily(id);

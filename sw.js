@@ -12,6 +12,7 @@ const ASSETS = [
   "./js/quiz.js",
   "./js/brand.js",
   "./js/bear.js",
+  "./js/cups.js",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon-maskable-512.png"

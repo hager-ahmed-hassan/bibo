@@ -27,7 +27,8 @@ function emptyState() {
     challenge: { date: null, done: false },
     quizzes: {},
     kids: { age: "6-8" },
-    settings: { rate: 1, bearName: "" }
+    settings: { rate: 1, bearName: "" },
+    cups: { counts: { beginner: 0, intermediate: 0, fluency: 0 }, log: [], lastKey: "" }
   };
 }
 
@@ -69,6 +70,10 @@ export function createStore(adapter) {
     state.challenge = Object.assign({ date: null, done: false }, state.challenge || {});
     state.points = state.points || 0;
     state.settings = Object.assign({ rate: 1, bearName: "" }, state.settings || {});
+    state.kids = Object.assign({ age: "6-8" }, state.kids || {});
+    state.cups = Object.assign({ counts: {}, log: [], lastKey: "" }, state.cups || {});
+    state.cups.counts = Object.assign({ beginner: 0, intermediate: 0, fluency: 0 }, state.cups.counts || {});
+    if (!Array.isArray(state.cups.log)) state.cups.log = [];
     return state;
   }
 
@@ -187,6 +192,37 @@ export function createStore(adapter) {
       const key = word.toLowerCase();
       if (state.vocab[key]) { state.vocab[key].ar = meaning; await persist(); }
     },
+
+    /* ---------- الكاسات ---------- */
+    cupCount(level) {
+      const l = level || state.level || "beginner";
+      return (state.cups.counts[l] || 0);
+    },
+    cupLog(level) {
+      const l = level || state.level || "beginner";
+      return state.cups.log.filter(c => c.level === l);
+    },
+    /* كأس جديد لما السلسلة توصل ٧ أيام (أو ١٤، ٢١…) */
+    async maybeAwardCup() {
+      const s = state.streak || {};
+      if (!s.count || s.count % 7 !== 0) return null;
+      const level = state.level || "beginner";
+      const key = level + ":" + s.count + ":" + (s.last || "");
+      if (state.cups.lastKey === key) return null;
+      state.cups.lastKey = key;
+      state.cups.counts[level] = (state.cups.counts[level] || 0) + 1;
+      const cup = { level, index: state.cups.counts[level], at: new Date().toISOString(), day: s.last || dayKey() };
+      state.cups.log.push(cup);
+      await persist();
+      return cup;
+    },
+    async resetAll() {
+      const keep = { settings: state.settings };
+      state = Object.assign(emptyState(), keep);
+      await adapter.clear();
+      await persist();
+      return state;
+    }
   };
 }
 
