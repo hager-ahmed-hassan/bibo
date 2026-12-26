@@ -195,14 +195,6 @@ views.start = () => `
       <p class="lead">اختاري مستواك، وخدي ٣ مهام صغيرة النهاردة. بيبو معاك — مش كورسات طويلة، خطوات بتخلص في ربع ساعة.</p>
     </div>
 
-    <div class="levels">
-      ${LEVELS.map(l => `
-        <button class="level-card" data-level="${l.id}">
-          <div class="level-top"><strong>${l.name}</strong><span class="badge">${l.sub}</span></div>
-          <p>${l.line}</p>
-        </button>`).join("")}
-    </div>
-
     ${!nameAsked() ? `<div class="card name-ask">
       <strong>قبل ما نبدأ — تحبي أسميك إيه؟</strong>
       <p class="muted small">الاسم بيتحفظ على الجهاز ده لوحده، ومش بيتبعت لأي حد. لو مش عايزة، دوسي تخطي.</p>
@@ -212,6 +204,14 @@ views.start = () => `
         <button class="btn ghost" data-skipvisitor>تخطي</button>
       </div>
     </div>` : ""}
+
+    <div class="levels">
+      ${LEVELS.map(l => `
+        <button class="level-card" data-level="${l.id}">
+          <div class="level-top"><strong>${l.name}</strong><span class="badge">${l.sub}</span></div>
+          <p>${l.line}</p>
+        </button>`).join("")}
+    </div>
 
     <button class="btn ghost wide" data-go="test">مش عارفة مستواك؟ اختبار مستوى حقيقي (٢٥ سؤال)</button>
 
