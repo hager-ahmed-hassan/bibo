@@ -636,3 +636,23 @@ body.kids-mode .toast { bottom: 20px; }
   .cup-hero { padding: 14px; gap: 12px; }
   .cup-hero-art svg { width: 84px; height: 84px; }
 }
+
+/* ---------------- أزرار الإغلاق والرجوع ---------------- */
+.icon-btn {
+  width: 44px; height: 44px; flex: 0 0 auto; display: grid; place-items: center;
+  border-radius: 13px; border: 1px solid var(--border); background: #fff;
+  color: var(--muted); font-size: 17px; line-height: 1; cursor: pointer;
+  min-width: 44px; min-height: 44px;
+}
+.icon-btn:active { transform: scale(.96); background: var(--panel-2); }
+
+.rr-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.rr-head strong { font-size: 13.5px; color: var(--text); }
+.rr-actions { display: flex; gap: 8px; margin-top: 10px; }
+.rr-actions .btn { flex: 1; }
+
+.sheet-close {
+  width: 44px; height: 44px; flex: 0 0 auto; display: grid; place-items: center;
+  border-radius: 13px; border: 1px solid var(--border); background: #fff;
+  color: var(--muted); font-size: 17px; line-height: 1; cursor: pointer;
+}

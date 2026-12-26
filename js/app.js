@@ -511,19 +511,27 @@ views.read = () => {
       <div class="read-actions">
         <button class="btn ghost" data-speak="${esc(sentence)}">🔊 اسماعيها</button>
         ${supported
-          ? `<button class="btn primary" data-record>${readState.status === "listening" ? "بسمعك… اقفلي لما تخلصي" : "🎤 اقرئيها"}</button>`
+          ? `<button class="btn primary" data-record>${readState.status === "listening" ? "⏹ وقّفي التسجيل" : "🎤 اقرئيها"}</button>`
           : `<button class="btn primary" disabled>المتصفح مش بيدعم التسجيل</button>`}
       </div>
       ${!supported ? `<div class="warn">المتصفح ده مش بيدعم التعرّف على الكلام. جرّبي Chrome على الكمبيوتر أو أندرويد. تقدري تسمعي الجملة وتقارني بنفسك.</div>` : ""}
       ${readState.error ? `<div class="warn">${esc(readState.error)}</div>` : ""}
 
       ${r ? `<div class="read-result">
+        <div class="rr-head">
+          <strong>نتيجة القراءة</strong>
+          <button class="icon-btn" data-readclose aria-label="إغلاق النتيجة">✕</button>
+        </div>
         <div class="score ${r.score >= 80 ? "good" : r.score >= 50 ? "mid" : "low"}">${r.score}%</div>
         <p class="muted small">${r.correct} من ${r.total} كلمة واضحة</p>
         <div class="word-chips">
           ${r.words.map(w => `<span class="wchip ${w.ok ? "ok" : "bad"}" data-say="${esc(w.w)}">${esc(w.w)}</span>`).join("")}
         </div>
         <p class="muted small">${r.missed.length ? "الكلمات المعلّمة بالأحمر مش واضحة — دوسي عليها تسمعيها." : "كل الكلمات واضحة. جرّبي جملة أطول."}</p>
+        <div class="rr-actions">
+          <button class="btn ghost sm" data-record>🎤 جرّبي تاني</button>
+          <button class="btn ghost sm" data-readclose>إغلاق</button>
+        </div>
       </div>` : ""}
       ${readState.status === "listening" && readState.heard ? `<p class="heard">سمعت: ${esc(readState.heard)}</p>` : ""}
     </div>
@@ -639,7 +647,10 @@ views.test = () => {
   const q = TEST[testIdx];
   return `
   <section class="test">
-    <div class="page-head"><div><h1>اختبار سريع</h1><p class="muted">سؤال ${ar(testIdx + 1)} من ${ar(TEST.length)}</p></div></div>
+    <div class="page-head">
+      <div><h1>اختبار سريع</h1><p class="muted">سؤال ${ar(testIdx + 1)} من ${ar(TEST.length)}</p></div>
+      <button class="icon-btn" data-canceltest aria-label="إلغاء الاختبار">✕</button>
+    </div>
     <div class="bar"><span style="width:${Math.round((testIdx / TEST.length) * 100)}%"></span></div>
     <div class="card qcard">
       <p class="qtext" dir="ltr">${esc(q.q)}</p>
@@ -894,7 +905,10 @@ views.quiz = (stageId) => {
   const q = qz.questions[quizState.idx];
   return `
   <section class="quiz">
-    <div class="page-head"><div><h1>${stage.title}</h1><p class="muted">سؤال ${ar(quizState.idx + 1)} من ${ar(qz.questions.length)}</p></div></div>
+    <div class="page-head">
+      <div><h1>${stage.title}</h1><p class="muted">سؤال ${ar(quizState.idx + 1)} من ${ar(qz.questions.length)}</p></div>
+      <button class="icon-btn" data-go="roadmap" aria-label="خروج من الامتحان">✕</button>
+    </div>
     <div class="bar"><span style="width:${Math.round((quizState.idx / qz.questions.length) * 100)}%"></span></div>
     <div class="card qcard">
       ${q.audio ? `<button class="btn ghost sm" data-speak="${esc(q.audio)}">🔊 اسمعيها</button>` : ""}
@@ -976,6 +990,19 @@ async function render() {
   appEl.innerHTML = shell(html);
 }
 
+/* Escape يقفل أي حاجة مفتوحة فوق الصفحة */
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" && e.key !== "Esc") return;
+  const sheet = document.querySelector(".sheet");
+  if (sheet) { sheet.remove(); return; }
+  const cup = document.querySelector(".cup-modal");
+  if (cup) { cup.remove(); return; }
+  if (readState.result) {
+    readState = { status: "idle", result: null, heard: "", error: "" };
+    render();
+  }
+});
+
 function toast(msg) {
   let el = document.querySelector(".toast");
   if (!el) { el = document.createElement("div"); el.className = "toast"; document.body.appendChild(el); }
@@ -1050,6 +1077,13 @@ document.addEventListener("click", async (e) => {
   if (closest("[data-resetbear]")) {
     await store.resetBearName();
     toast(`رجع ${BRAND.bearName}.`);
+    render();
+    return;
+  }
+
+  if (closest("[data-canceltest]")) {
+    testDone = false; testIdx = 0; testAnswers = [];
+    location.hash = "#/start";
     render();
     return;
   }
@@ -1138,6 +1172,13 @@ document.addEventListener("click", async (e) => {
 
   const speak = closest("[data-speak]");
   if (speak) { tts.speak(speak.dataset.speak); return; }
+
+  if (closest("[data-readclose]")) {
+    if (window.__rec) { try { window.__rec.abort(); } catch (e) {} window.__rec = null; }
+    readState = { status: "idle", result: null, heard: "", error: "" };
+    render();
+    return;
+  }
 
   const w = closest(".w");
   if (w) { showWord(w.dataset.word, w.textContent); return; }
