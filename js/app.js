@@ -1,0 +1,1225 @@
+import { store, dayKey, addDays } from "./store.js";
+import { SKILLS, LEVELS, ROADMAP, SHOWS, SHOWS_NOTE, SENTENCES, GLOSSARY, TEST, KIDS, EAR, CHALLENGES, challengeOfDay } from "./data.js";
+import { buildStageQuiz, quizVerdict } from "./quiz.js";
+import { BRAND } from "./brand.js";
+import { bearSVG, bearStage } from "./bear.js";
+import { tts, asr, compareSpeech, chime } from "./speech.js";
+
+const appEl = document.getElementById("app");
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const S = () => store.get();
+const lvl = () => S().level || "beginner";
+const levelObj = id => LEVELS.find(l => l.id === id) || LEVELS[0];
+const allItems = id => (ROADMAP[id] || []).flatMap(st => st.items);
+const findItem = id => allItems(lvl()).find(i => i.id === id) || Object.keys(ROADMAP).flatMap(k => allItems(k)).find(i => i.id === id);
+const bearName = () => (S().settings && S().settings.bearName) || BRAND.bearName;
+const route = () => (location.hash.replace(/^#\/?/, "") || "").trim() || (S().level ? "today" : "start");
+
+const NAV = [
+  { id: "today", label: "النهاردة", icon: "☀️" },
+  { id: "roadmap", label: "الرودماب", icon: "🗺️" },
+  { id: "read", label: "القراءة", icon: "🎤" },
+  { id: "listen", label: "الاستماع", icon: "🎧" },
+  { id: "vocab", label: "قاموسك", icon: "📚" }
+];
+
+const MSG = {
+  task: [
+    "خلصتيها. الخطوة دي بتتحسب حتى لو حسّيتي إنها صغيرة.",
+    "تمام. المهم إنك عملتيها النهاردة، مش إنك عملتيها كاملة.",
+    "دي بالظبط الحاجة اللي بتتحول بعدين لسهولة في الكلام من غير ترجمة.",
+    "خطوة واحدة كفاية عشان اليوم يبقى مش صفر.",
+    "التكرار هو اللي بيفرق، مش الشدة. ودي واحدة.",
+    "شغلك على الحاجة دي هيرجعلك بعد أسبوع بشكل تاني خالص."
+  ],
+  day: [
+    "٣ من ٣. النهاردة يوم كامل، وده اللي بتبني عليه الأيام اللي جاية.",
+    "خلصتي اللي وراكي النهاردة. ارتاحي، بكرة في خطوة تانية.",
+    "اليوم كله خلص. مش محتاجة تعملي أكتر من كده."
+  ]
+};
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const ar = v => String(v).replace(/\d/g, d => "٠١٢٣٤٥٦٧٨٩"[d]);
+
+const BEAR_LINES = {
+  adult: {
+    poke: ["Nice work. Keep going.", "One more step.", "Good to see you.", "Small steps add up.", "You are doing fine."],
+    task: ["Nice work.", "One step done.", "That is progress.", "Good. Keep it steady."],
+    day: ["That is the whole day. Well done.", "All three done. That counts.", "Good day's work."],
+    streak: ["A few days in a row now. That is how it sticks.", "The streak is growing. Quietly, steadily."],
+    sad: ["وحشتني… فينك؟", "افتقدتك الفترة اللي فاتت.", "وحشتني. نكمل من هنا؟"]
+  },
+  kids: {
+    poke: ["Hi there!", "Let's go!", "One small step.", "Ready when you are."],
+    task: ["Good job!", "Yay! You did it!", "Nice work!"],
+    day: ["Yay! You did it!", "Amazing. The whole day is done.", "See you tomorrow!"],
+    streak: ["You are on a roll!"],
+    sad: ["وحشتني… فينك؟", "افتقدتك الفترة اللي فاتت."]
+  }
+};
+const lastLine = {};
+function pickLine(pool, key) {
+  const arr = pool[key] || pool.poke;
+  let line = arr[Math.floor(Math.random() * arr.length)];
+  if (arr.length > 1 && line === lastLine[key]) line = arr[(arr.indexOf(line) + 1) % arr.length];
+  lastLine[key] = line;
+  return line;
+}
+
+function bearSay(kind, el) {
+  const kids = document.body.classList.contains("kids-mode");
+  const pool = kids ? BEAR_LINES.kids : BEAR_LINES.adult;
+  const line = pickLine(pool, kind);
+  const target = el || document.querySelector(".mascot-bear") || document.querySelector(".brand-bear");
+  if (target) {
+    target.classList.add("poked");
+    setTimeout(() => target.classList.remove("poked"), kids ? 700 : 420);
+  }
+  const rang = chime.play(kind === "sad" ? "poke" : kind, kids ? 0.06 : 0.032);
+  if (tts.supported) {
+    const opts = kind === "sad" ? { lang: "ar-EG", rate: 0.95, pitch: 1 }
+      : kids ? { rate: 0.95, pitch: 1.12 } : { rate: 0.9, pitch: 1 };
+    setTimeout(() => tts.speak(line, opts), rang ? 170 : 0);
+  } else toast(line);
+}
+
+/* ---------------- اليوم ---------------- */
+async function ensureDaily() {
+  const s = S();
+  const today = dayKey();
+  if (s.daily.date === today && s.daily.items.length) return;
+  const remaining = allItems(s.level).filter(i => !store.isDone(i.id));
+  const chosen = [];
+  const usedSkills = new Set();
+  for (const it of remaining) {
+    if (chosen.length >= 3) break;
+    if (usedSkills.has(it.skill)) continue;
+    chosen.push(it.id); usedSkills.add(it.skill);
+  }
+  for (const it of remaining) {
+    if (chosen.length >= 3) break;
+    if (!chosen.includes(it.id)) chosen.push(it.id);
+  }
+  await store.setDaily(chosen);
+}
+
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 5) return "لسه صاحية؟";
+  if (h < 12) return "صباح الخير";
+  if (h < 17) return "مساء الخير";
+  return "مساء الخير";
+}
+
+function skillBar(skillId, done, total) {
+  const sk = SKILLS[skillId];
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  return `<div class="skill-row">
+    <div class="skill-row-top"><span class="skill-name">${sk.icon} ${sk.ar}</span><span class="muted small">${ar(done)} من ${ar(total)}</span></div>
+    <div class="bar"><span style="width:${pct}%;background:${sk.color}"></span></div>
+  </div>`;
+}
+
+/* ---------------- الشاشات ---------------- */
+
+const views = {};
+
+views.start = () => `
+  <section class="onboard">
+    <div class="hero">
+      <div class="hero-bear">${bearSVG({ size: 96, mood: "idle", stage: 0 })}</div>
+      <span class="pill"><span class="dot"></span> ${BRAND.tagline}</span>
+      <h1>إنجليزي <span class="grad">كل يوم</span>، مع بيبو</h1>
+      <p class="lead">اختاري مستواك، وخدي ٣ مهام صغيرة النهاردة. بيبو معاك — مش كورسات طويلة، خطوات بتخلص في ربع ساعة.</p>
+    </div>
+
+    <div class="levels">
+      ${LEVELS.map(l => `
+        <button class="level-card" data-level="${l.id}">
+          <div class="level-top"><strong>${l.name}</strong><span class="badge">${l.sub}</span></div>
+          <p>${l.line}</p>
+        </button>`).join("")}
+    </div>
+
+    <button class="btn ghost wide" data-go="test">مش عارفة مستواك؟ اختبار ٥ دقايق</button>
+
+    <a class="kids-entry" href="#/kids">
+      <span class="kids-emoji">🧸</span>
+      <div class="kids-entry-text">
+        <strong>مساحة الأطفال</strong>
+        <p>مسارات ٣–٥ · ٦–٨ · ٩–١٢</p>
+      </div>
+      <span class="chev">‹</span>
+    </a>
+  </section>`;
+
+let sadLine = null, sadLineFor = null;
+function sadMessage(last) {
+  if (sadLineFor !== last) {
+    const kids = document.body.classList.contains("kids-mode");
+    sadLine = pickLine(kids ? BEAR_LINES.kids : BEAR_LINES.adult, "sad");
+    sadLineFor = last;
+  }
+  return sadLine;
+}
+
+function isAway(s) {
+  const st = s.streak || {};
+  if (!st.last) return false;
+  if (st.lastAt) return Date.now() - Date.parse(st.lastAt) > 24 * 60 * 60 * 1000;
+  return st.last !== dayKey() && st.last !== addDays(dayKey(), -1);
+}
+
+views.today = () => {
+  const s = S();
+  const items = s.daily.items.map(findItem).filter(Boolean);
+  const doneCount = s.daily.done.length;
+  const total = items.length || 3;
+  const pct = Math.round((doneCount / total) * 100);
+  const due = store.dueWords().length;
+  const st = s.streak;
+
+  return `
+  <section class="today">
+    <div class="greet">
+      <div>
+        <p class="muted small">${new Date().toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" })}</p>
+        <h1>${greeting()}، جوجو</h1>
+      </div>
+    </div>
+
+    ${(() => {
+      const stage = bearStage(Object.keys(s.done).length);
+      const away = isAway(s);
+      const mood = doneCount >= total && total ? "cheer" : doneCount ? "happy" : away ? "sad" : "idle";
+      const line = doneCount >= total && total
+        ? "خلصنا النهاردة. أنا مبسوط بجد — بكرة نكمل."
+        : doneCount
+          ? "خطوة عدت. كمان واحدة وأنا هعمل احتفال صغير."
+          : away
+            ? sadMessage(s.streak.last)
+            : `أنا ${bearName()}. خدي أول مهمة وأنا هستناك.`;
+      return `<div class="mascot">
+        <div class="mascot-bear" data-bearpoke="today">${bearSVG({ size: 76 + stage * 14, mood, stage })}</div>
+        <div class="mascot-bubble"><strong>${bearName()}</strong><p>${line}</p></div>
+      </div>`;
+    })()}
+
+    <div class="streak-card">
+      <div class="streak-main">
+        <span class="streak-flame">${st.count ? "🔥" : "🌱"}</span>
+        <div>
+          <strong>${st.count ? `${ar(st.count)} ${st.count === 1 ? "يوم" : "أيام"} ورا بعض` : "النهاردة أول يوم"}</strong>
+          <p class="muted small">${st.count ? "كل يوم بتعملي فيه حاجة، السلسلة بتكبر لوحدها." : "أول خطوة هي الأصعب، والباقي بيمشي."}</p>
+        </div>
+      </div>
+      ${S().points ? `<div class="streak-points">⭐ ${ar(S().points)} نقطة</div>` : ""}
+      <div class="streak-days">
+        ${[0, 1, 2, 3, 4, 5, 6].map(i => `<span class="day-dot ${i < Math.min(st.count, 7) ? "on" : ""}"></span>`).join("")}
+      </div>
+    </div>
+
+    <div class="card progress-card">
+      <div class="progress-top">
+        <strong>مهام النهاردة</strong>
+        <span class="muted small">${ar(doneCount)} من ${ar(total)}</span>
+      </div>
+      <div class="bar big"><span style="width:${pct}%"></span></div>
+      <p class="muted small">${doneCount === 0 ? "٣ مهام صغيرة، كل واحدة حوالي ربع ساعة." : doneCount >= total ? "خلصتي النهاردة كله. ده يوم كامل." : `فاضل ${ar(total - doneCount)} بس.`}</p>
+    </div>
+
+    <div class="tasks">
+      ${items.map(it => {
+        const done = s.daily.done.includes(it.id);
+        const sk = SKILLS[it.skill];
+        return `<article class="task ${done ? "done" : ""}" style="--sk:${sk.color}">
+          <div class="task-head">
+            <span class="task-skill">${sk.icon} ${sk.ar}</span>
+            <span class="task-time">${ar(it.duration)}</span>
+          </div>
+          <h3>${it.title}</h3>
+          <p class="task-do">${it.task}</p>
+          <div class="task-actions">
+            <button class="check ${done ? "on" : ""}" data-daily="${it.id}" aria-label="خلصتها">
+              <span>${done ? "✓" : ""}</span> ${done ? "خلصتها" : "علّميها كخلاص"}
+            </button>
+            ${it.url ? `<a class="link-src" href="${it.url}" target="_blank" rel="noopener">افتحي المصدر ↗</a>` : ""}
+          </div>
+        </article>`;
+      }).join("")}
+    </div>
+
+    <a class="challenge-card ${store.challengeDone() ? "done" : ""}" href="#/challenge">
+      <span class="ch-emoji">${store.challengeDone() ? "✅" : "⚡"}</span>
+      <div>
+        <strong>تحدي النهاردة: ${challengeOfDay(dayKey()).title}</strong>
+        <p>${store.challengeDone() ? "خلصتيه. النقطة محسوبة." : "٥ دقايق · نقطة لما تخلصيه"}</p>
+      </div>
+      <span class="chev">‹</span>
+    </a>
+
+    ${due > 0 ? `<a class="vocab-nudge" href="#/vocab">
+      <span class="vn-emoji">🔁</span>
+      <div><strong>${ar(due)} كلمة مستنية المراجعة</strong><p>٣ دقايق وهتفضل في دماغك.</p></div>
+      <span class="chev">‹</span>
+    </a>` : ""}
+
+    <div class="encourage">
+      <span>${doneCount >= total && total ? "🎉" : "🤍"}</span>
+      <p>${doneCount >= total && total ? pick(MSG.day) : doneCount ? "خطوة كمان وتخلصي النهاردة." : "ابدئي بأي واحدة. الترتيب مش مهم."}</p>
+    </div>
+
+    <div class="quick">
+      <a class="quick-btn" href="#/read"><span>🎤</span>قراءة بصوت عالي</a>
+      <a class="quick-btn" href="#/ear"><span>🚶‍♀️</span>جلسة صوت للطريق</a>
+      <a class="quick-btn" href="#/listen"><span>🎧</span>اسماعي حاجة</a>
+    </div>
+  </section>`;
+};
+
+views.roadmap = () => {
+  const s = S();
+  const stages = ROADMAP[s.level];
+  const items = allItems(s.level);
+  const doneTotal = items.filter(i => store.isDone(i.id)).length;
+  const pct = Math.round((doneTotal / items.length) * 100);
+  const perSkill = {};
+  for (const k of Object.keys(SKILLS)) {
+    const list = items.filter(i => i.skill === k);
+    perSkill[k] = { done: list.filter(i => store.isDone(i.id)).length, total: list.length };
+  }
+
+  return `
+  <section class="roadmap">
+    <div class="page-head">
+      <div>
+        <h1>الرودماب</h1>
+        <p class="muted">${levelObj(s.level).name} · ${levelObj(s.level).sub} — ${ar(stages.length)} مراحل</p>
+      </div>
+      <button class="btn ghost sm" data-go="start">تغيير</button>
+    </div>
+
+    <div class="card overall">
+      <div class="progress-top"><strong>المستوى كله</strong><span class="muted small">${ar(doneTotal)} من ${ar(items.length)}</span></div>
+      <div class="bar big"><span style="width:${pct}%"></span></div>
+      <div class="skills">${Object.keys(SKILLS).map(k => skillBar(k, perSkill[k].done, perSkill[k].total)).join("")}</div>
+    </div>
+
+    <div class="stages">
+      ${stages.map((st, idx) => {
+        const stDone = st.items.filter(i => store.isDone(i.id)).length;
+        return `<section class="stage">
+          <div class="stage-head">
+            <span class="stage-num">${idx + 1}</span>
+            <div class="stage-title">
+              <h2>${st.title}</h2>
+              <p class="muted small">${ar(st.weeks)} · ${ar(stDone)} من ${ar(st.items.length)}</p>
+            </div>
+          </div>
+          <p class="stage-goal">${st.goal}</p>
+          <div class="stage-items">
+            ${st.items.map(it => {
+              const done = store.isDone(it.id);
+              const sk = SKILLS[it.skill];
+              return `<article class="item ${done ? "done" : ""}">
+                <button class="tick ${done ? "on" : ""}" data-item="${it.id}" aria-label="تم؟">${done ? "✓" : ""}</button>
+                <div class="item-body">
+                  <div class="item-top"><span class="task-skill" style="color:${sk.color}">${sk.icon} ${sk.ar}</span><span class="muted small">${ar(it.duration)}</span></div>
+                  <h3>${it.title}</h3>
+                  <p class="item-desc">${it.desc}</p>
+                  <p class="item-task">${it.task}</p>
+                  ${it.url ? `<a class="link-src" href="${it.url}" target="_blank" rel="noopener">${it.source} ↗</a>` : ""}
+                </div>
+              </article>`;
+            }).join("")}
+          </div>
+          <div class="stage-quiz">
+            ${store.quizResult(st.id)
+              ? `<span class="badge">نتيجتك: ${ar(store.quizResult(st.id).score)} من ${ar(store.quizResult(st.id).total)}</span>`
+              : `<span class="muted small">امتحان المرحلة · ٨ أسئلة</span>`}
+            <a class="btn ghost sm" href="#/quiz/${st.id}">${store.quizResult(st.id) ? "عيدي الامتحان" : "ابدئي الامتحان"}</a>
+          </div>
+        </section>`;
+      }).join("")}
+    </div>
+  </section>`;
+};
+
+views.listen = () => {
+  const s = S();
+  const shows = SHOWS[s.level];
+  return `
+  <section class="listen">
+    <div class="page-head"><div><h1>الاستماع</h1><p class="muted">${levelObj(s.level).name} · حاجات تستاهل وقتك</p></div></div>
+    <p class="note">${SHOWS_NOTE}</p>
+    <div class="shows">
+      ${shows.map(sh => `<article class="show">
+        <div class="show-top">
+          <span class="badge">${sh.kind}</span>
+          <span class="diff diff-${sh.difficulty.replace(/\s.*/, "")}">${sh.difficulty}</span>
+        </div>
+        <h3>${sh.title}</h3>
+        <p>${sh.why}</p>
+        <div class="show-foot">
+          <span class="muted small">${sh.where}</span>
+          ${sh.url ? `<a class="link-src" href="${sh.url}" target="_blank" rel="noopener">افتحي ↗</a>` : ""}
+        </div>
+      </article>`).join("")}
+    </div>
+  </section>`;
+};
+
+/* ---------------- القراءة بصوت عالي ---------------- */
+
+let readIdx = 0;
+let readState = { status: "idle", result: null, heard: "", error: "" };
+
+function wordsHtml(text) {
+  return text.split(/(\s+)/).map(tok => {
+    if (/^\s+$/.test(tok)) return tok;
+    const clean = tok.replace(/[^A-Za-z']/g, "");
+    if (!clean) return esc(tok);
+    return `<span class="w" data-word="${esc(clean.toLowerCase())}">${esc(tok)}</span>`;
+  }).join("");
+}
+
+views.read = () => {
+  const list = SENTENCES[lvl()];
+  const sentence = list[readIdx % list.length];
+  const supported = asr.supported;
+  const r = readState.result;
+
+  return `
+  <section class="read">
+    <div class="page-head"><div><h1>قراءة بصوت عالي</h1><p class="muted">اقرئي الجملة، والموقع يقولك الكلمات اللي مش واضحة</p></div></div>
+
+    <div class="chips">
+      ${list.map((_, i) => `<button class="chip ${i === readIdx % list.length ? "on" : ""}" data-sentence="${i}">${i + 1}</button>`).join("")}
+    </div>
+
+    <div class="card read-card">
+      <p class="read-sentence">${wordsHtml(sentence)}</p>
+      <div class="read-actions">
+        <button class="btn ghost" data-speak="${esc(sentence)}">🔊 اسماعيها</button>
+        ${supported
+          ? `<button class="btn primary" data-record>${readState.status === "listening" ? "بسمعك… اقفلي لما تخلصي" : "🎤 اقرئيها"}</button>`
+          : `<button class="btn primary" disabled>المتصفح مش بيدعم التسجيل</button>`}
+      </div>
+      ${!supported ? `<div class="warn">المتصفح ده مش بيدعم التعرّف على الكلام. جرّبي Chrome على الكمبيوتر أو أندرويد. تقدري تسمعي الجملة وتقارني بنفسك.</div>` : ""}
+      ${readState.error ? `<div class="warn">${esc(readState.error)}</div>` : ""}
+
+      ${r ? `<div class="read-result">
+        <div class="score ${r.score >= 80 ? "good" : r.score >= 50 ? "mid" : "low"}">${r.score}%</div>
+        <p class="muted small">${r.correct} من ${r.total} كلمة واضحة</p>
+        <div class="word-chips">
+          ${r.words.map(w => `<span class="wchip ${w.ok ? "ok" : "bad"}" data-say="${esc(w.w)}">${esc(w.w)}</span>`).join("")}
+        </div>
+        <p class="muted small">${r.missed.length ? "الكلمات المعلّمة بالأحمر مش واضحة — دوسي عليها تسمعيها." : "كل الكلمات واضحة. جرّبي جملة أطول."}</p>
+      </div>` : ""}
+      ${readState.status === "listening" && readState.heard ? `<p class="heard">سمعت: ${esc(readState.heard)}</p>` : ""}
+    </div>
+
+    <div class="card tip">
+      <strong>نصيحة سريعة</strong>
+      <p>اقرئي الجملة بصوت عادي مش بصوت واطي. الميك بيلقط أوضح لما تبطّلي السرعة شوية.</p>
+    </div>
+
+    <p class="muted small">دوسي على أي كلمة إنجليزي في الموقع تحفظيها في قاموسك.</p>
+  </section>`;
+};
+
+/* ---------------- قاموسك + المراجعة ---------------- */
+
+let reviewQueue = null;
+let reviewShow = false;
+
+views.vocab = () => {
+  const due = store.dueWords();
+  const all = store.allWords();
+  const q = reviewQueue;
+
+  if (q && q.length) {
+    const w = q[0];
+    return `
+    <section class="vocab">
+      <div class="page-head"><div><h1>مراجعة الكلمات</h1><p class="muted">${ar(q.length)} فاضلة</p></div><button class="btn ghost sm" data-endreview>خلاص</button></div>
+      <div class="card flash">
+        <p class="flash-word">${esc(w.w)}</p>
+        <button class="btn ghost sm" data-speak="${esc(w.w)}">🔊 اسمعيها</button>
+        ${reviewShow ? `<p class="flash-mean">${esc(w.ar || "مفيش معنى محفوظ — اكتبيه من عندك")}</p>` : `<button class="btn ghost sm" data-reveal>أظهري المعنى</button>`}
+        <div class="flash-actions">
+          <button class="btn ghost" data-grade="again">نسيتها</button>
+          <button class="btn ghost" data-grade="good">افتكرتها</button>
+          <button class="btn primary" data-grade="easy">سهلة</button>
+        </div>
+      </div>
+      <p class="muted small">المراجعة بترجع الكلمة بعد يوم، وبعدها ٣ أيام، وبعدها أسبوع… كل مرة بتفتكريها أسرع.</p>
+    </section>`;
+  }
+
+  return `
+  <section class="vocab">
+    <div class="page-head"><div><h1>قاموسك</h1><p class="muted">${ar(all.length)} كلمة محفوظة · ${ar(due.length)} مستنية مراجعة</p></div></div>
+
+    ${due.length ? `<button class="btn primary wide" data-startreview>ابدئي مراجعة ${ar(due.length)} كلمة</button>`
+      : `<div class="card empty"><strong>مفيش كلمات مستنية</strong><p class="muted small">دوسي على أي كلمة إنجليزي في الموقع وهيتبقى هنا. أو ضيفي كلمة بنفسك.</p></div>`}
+
+    <form class="add-word" data-addword>
+      <input name="word" placeholder="ضيفي كلمة إنجليزي…" autocomplete="off" />
+      <button class="btn primary sm" type="submit">ضيفي</button>
+    </form>
+
+    <div class="word-list">
+      ${all.map(w => `<div class="word-row">
+        <button class="word-say" data-speak="${esc(w.w)}">🔊</button>
+        <div class="word-main"><strong>${esc(w.w)}</strong><span class="muted small">${esc(w.ar || "بدون معنى")}</span></div>
+        <span class="muted small">${w.due && w.due <= dayKey() ? "مستنية" : "مجدولة"}</span>
+        <button class="word-del" data-delword="${esc(w.w)}">✕</button>
+      </div>`).join("")}
+    </div>
+  </section>`;
+};
+
+/* ---------------- جلسة صوت للطريق ---------------- */
+
+let earIdx = 0;
+let earShown = { text: false, questions: false };
+
+views.ear = () => {
+  const list = EAR[lvl()];
+  const item = list[earIdx % list.length];
+  return `
+  <section class="ear">
+    <div class="page-head"><div><h1>جلسة صوت للطريق</h1><p class="muted">٥ دقايق من غير ما تبصي على الشاشة</p></div></div>
+    <div class="card ear-card">
+      <p class="ear-title">${item.title}</p>
+      <button class="ear-play" data-earplay>▶</button>
+      <p class="muted small">دوسي شغّلي، واسماعي وانت ماشية. لما تخلص، ارجعي جاوبي.</p>
+      ${earShown.text ? `<p class="ear-text">${wordsHtml(item.text)}</p>` : `<button class="btn ghost sm" data-eartext>أظهري النص</button>`}
+      ${earShown.questions ? `<div class="ear-q">${item.questions.map((q, qi) => `<div class="q">
+        <p>${qi + 1}. ${q.q}</p>
+        <div class="opts">${q.options.map((o, oi) => `<button class="opt" data-earans="${qi}:${oi}">${o}</button>`).join("")}</div>
+      </div>`).join("")}</div>` : `<button class="btn primary sm" data-earqs>الأسئلة</button>`}
+    </div>
+    <button class="btn ghost sm" data-earnext>جلسة تانية</button>
+  </section>`;
+};
+
+/* ---------------- اختبار المستوى ---------------- */
+
+let testIdx = 0;
+let testAnswers = [];
+let testDone = false;
+
+views.test = () => {
+  if (testDone) {
+    const score = testAnswers.filter((a, i) => a === TEST[i].a).length;
+    const rec = score <= 4 ? "beginner" : score <= 8 ? "intermediate" : "fluency";
+    return `
+    <section class="test">
+      <div class="page-head"><div><h1>نتيجة الاختبار</h1><p class="muted">${ar(score)} من ${ar(TEST.length)}</p></div></div>
+      <div class="card result">
+        <p class="muted">المستوى اللي يناسبك دلوقتي</p>
+        <h2>${levelObj(rec).name} <span class="badge">${levelObj(rec).sub}</span></h2>
+        <p>${levelObj(rec).detail}</p>
+        <button class="btn primary wide" data-setlevel="${rec}">ابدئي بالمستوى ده</button>
+        <button class="btn ghost wide" data-go="start">اختاري بنفسك</button>
+      </div>
+    </section>`;
+  }
+  const q = TEST[testIdx];
+  return `
+  <section class="test">
+    <div class="page-head"><div><h1>اختبار سريع</h1><p class="muted">سؤال ${ar(testIdx + 1)} من ${ar(TEST.length)}</p></div></div>
+    <div class="bar"><span style="width:${Math.round((testIdx / TEST.length) * 100)}%"></span></div>
+    <div class="card qcard">
+      <p class="qtext" dir="ltr">${esc(q.q)}</p>
+      <div class="opts">
+        ${q.options.map((o, i) => `<button class="opt" data-ans="${i}" dir="ltr">${esc(o)}</button>`).join("")}
+      </div>
+    </div>
+    <p class="muted small">مفيش وقت ولا ضغط. لو مش عارفة، خمّني — النتيجة بتوجه بس.</p>
+  </section>`;
+};
+
+/* ---------------- الأطفال ---------------- */
+
+let kidGame = null;
+let bearQuiz = null;
+
+function makeBearQuiz(age) {
+  const words = KIDS[age].words;
+  const options = words.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+  return { age, target: options[0], options, result: null };
+}
+
+views.kids = () => {
+  const s = S();
+  const age = s.kids.age;
+  if (!bearQuiz || bearQuiz.age !== age) bearQuiz = makeBearQuiz(age);
+  const data = KIDS[age];
+  document.body.classList.add("kids-mode");
+
+  const tabs = `<div class="age-tabs">${Object.keys(KIDS).map(a => `<button class="age-tab ${a === age ? "on" : ""}" data-age="${a}">${KIDS[a].label}</button>`).join("")}</div>`;
+
+  let body = "";
+  if (age === "3-5") {
+    body = `
+      <div class="kid-grid">
+        <button class="kid-card big warm" data-kidsay="Hello! Let us sing together.">
+          <span class="kid-emoji">🎵</span><span class="kid-label">أغاني</span>
+        </button>
+        <button class="kid-card big sky" data-kidsay="Cat. Dog. Fish.">
+          <span class="kid-emoji">🐱</span><span class="kid-label">كلمات</span>
+        </button>
+        <button class="kid-card big mint" data-kidsay="The cat is small. The cat is happy.">
+          <span class="kid-emoji">📖</span><span class="kid-label">قصص</span>
+        </button>
+        <button class="kid-card big sun" data-kidgame="1">
+          <span class="kid-emoji">🎯</span><span class="kid-label">العب</span>
+        </button>
+      </div>
+      <div class="bear-game">
+        <div class="bear-game-head">
+          <div class="bear-game-bear" data-bearpoke="kids">${bearSVG({ size: 84, mood: bearQuiz && bearQuiz.result === "ok" ? "cheer" : "idle", stage: 1 })}</div>
+          <div class="bear-bubble">
+            <strong>${bearName()}</strong>
+            <p>${bearQuiz && bearQuiz.result === "ok" ? "شكرًا! افتكرتها بفضلك." : "نسيت كلمة… تقدر تفكّرني؟"}</p>
+          </div>
+        </div>
+        <button class="btn ghost sm" data-bearplay>🔊 اسمع الكلمة</button>
+        <div class="bear-options">
+          ${bearQuiz ? bearQuiz.options.map(o => `<button class="bear-opt" data-bearans="${esc(o.w)}">
+            ${age === "9-12" ? `<span class="bo-text">${esc(o.ar)}</span>` : age === "3-5" ? `<span class="bo-emoji big">${o.emoji}</span>` : `<span class="bo-emoji">${o.emoji}</span><span class="bo-word">${esc(o.w)}</span>`}
+          </button>`).join("") : ""}
+        </div>
+        ${bearQuiz && bearQuiz.result === "ok" ? `<button class="btn primary sm" data-bearnext>كلمة تانية</button>` : ""}
+      </div>
+      <h2 class="kid-h">أغاني وأناشيد</h2>
+      <div class="rhymes">
+        ${data.rhymes.map((r, i) => `<div class="rhyme">
+          <button class="rhyme-play" data-rhyme="${i}">${r.emoji}</button>
+          <div><strong>${r.title}</strong><p class="muted small rhyme-line" dir="ltr">${r.lines[0]}</p></div>
+        </div>`).join("")}
+      </div>
+      <h2 class="kid-h">كلمات بالصور</h2>
+      <div class="kid-words">
+        ${data.words.map(w => `<button class="kid-word" data-kidword="${w.w}"><span>${w.emoji}</span><strong>${w.w}</strong></button>`).join("")}
+      </div>`;
+  } else if (age === "6-8") {
+    body = `
+      <div class="kid-grid">
+        <button class="kid-card big warm" data-kidsay="A. Apple. B. Ball. C. Cat.">
+          <span class="kid-emoji">🔤</span><span class="kid-label">الحروف</span>
+        </button>
+        <button class="kid-card big sky" data-kidsay="Book. Chair. Table.">
+          <span class="kid-emoji">📚</span><span class="kid-label">كلمات</span>
+        </button>
+        <button class="kid-card big mint" data-kidsay="I see a cat.">
+          <span class="kid-emoji">✏️</span><span class="kid-label">جمل</span>
+        </button>
+        <button class="kid-card big sun" data-kidgame="2">
+          <span class="kid-emoji">🎯</span><span class="kid-label">العب</span>
+        </button>
+      </div>
+      <div class="bear-game">
+        <div class="bear-game-head">
+          <div class="bear-game-bear" data-bearpoke="kids">${bearSVG({ size: 84, mood: bearQuiz && bearQuiz.result === "ok" ? "cheer" : "idle", stage: 1 })}</div>
+          <div class="bear-bubble">
+            <strong>${bearName()}</strong>
+            <p>${bearQuiz && bearQuiz.result === "ok" ? "شكرًا! افتكرتها بفضلك." : "نسيت كلمة… تقدر تفكّرني؟"}</p>
+          </div>
+        </div>
+        <button class="btn ghost sm" data-bearplay>🔊 اسمع الكلمة</button>
+        <div class="bear-options">
+          ${bearQuiz ? bearQuiz.options.map(o => `<button class="bear-opt" data-bearans="${esc(o.w)}">
+            ${age === "9-12" ? `<span class="bo-text">${esc(o.ar)}</span>` : age === "3-5" ? `<span class="bo-emoji big">${o.emoji}</span>` : `<span class="bo-emoji">${o.emoji}</span><span class="bo-word">${esc(o.w)}</span>`}
+          </button>`).join("") : ""}
+        </div>
+        ${bearQuiz && bearQuiz.result === "ok" ? `<button class="btn primary sm" data-bearnext>كلمة تانية</button>` : ""}
+      </div>
+      <h2 class="kid-h">الحروف وأصواتها</h2>
+      <div class="alphabet">
+        ${data.alphabet.map(a => `<button class="letter" data-letter="${a.l}"><strong>${a.l}</strong><span>${a.emoji}</span><small>${a.w}</small></button>`).join("")}
+      </div>
+      <h2 class="kid-h">جمل قصيرة</h2>
+      <div class="kid-sentences">
+        ${data.sentences.map(sn => `<button class="kid-sentence" data-kidsay="${esc(sn)}">${sn}</button>`).join("")}
+      </div>`;
+  } else {
+    body = `
+      <div class="kid-grid">
+        <button class="kid-card big warm" data-kidsay="I play football every Friday.">
+          <span class="kid-emoji">📐</span><span class="kid-label">قواعد</span>
+        </button>
+        <button class="kid-card big sky" data-kidsay="Adventure. Curious. Brave.">
+          <span class="kid-emoji">🧭</span><span class="kid-label">كلمات</span>
+        </button>
+        <button class="kid-card big mint" data-kidsay="My favourite subject is science.">
+          <span class="kid-emoji">📖</span><span class="kid-label">قراءة</span>
+        </button>
+        <button class="kid-card big sun" data-kidgame="3">
+          <span class="kid-emoji">✍️</span><span class="kid-label">كتابة</span>
+        </button>
+      </div>
+      <div class="bear-game">
+        <div class="bear-game-head">
+          <div class="bear-game-bear" data-bearpoke="kids">${bearSVG({ size: 84, mood: bearQuiz && bearQuiz.result === "ok" ? "cheer" : "idle", stage: 1 })}</div>
+          <div class="bear-bubble">
+            <strong>${bearName()}</strong>
+            <p>${bearQuiz && bearQuiz.result === "ok" ? "شكرًا! افتكرتها بفضلك." : "نسيت كلمة… تقدر تفكّرني؟"}</p>
+          </div>
+        </div>
+        <button class="btn ghost sm" data-bearplay>🔊 اسمع الكلمة</button>
+        <div class="bear-options">
+          ${bearQuiz ? bearQuiz.options.map(o => `<button class="bear-opt" data-bearans="${esc(o.w)}">
+            ${age === "9-12" ? `<span class="bo-text">${esc(o.ar)}</span>` : age === "3-5" ? `<span class="bo-emoji big">${o.emoji}</span>` : `<span class="bo-emoji">${o.emoji}</span><span class="bo-word">${esc(o.w)}</span>`}
+          </button>`).join("") : ""}
+        </div>
+        ${bearQuiz && bearQuiz.result === "ok" ? `<button class="btn primary sm" data-bearnext>كلمة تانية</button>` : ""}
+      </div>
+      <h2 class="kid-h">قواعد بسيطة</h2>
+      <div class="grammar-list">
+        ${data.grammar.map(g => `<div class="grammar-card"><strong>${g.title}</strong><p>${g.rule}</p>${g.examples.map(ex => `<span class="ex" dir="ltr">${ex}</span>`).join("")}</div>`).join("")}
+      </div>
+      <h2 class="kid-h">نصوص قصيرة</h2>
+      <div class="kid-readings">
+        ${data.readings.map((r, i) => `<div class="kid-reading">
+          <strong>${r.title}</strong>
+          <p dir="ltr">${r.lines[0]}</p>
+          <button class="btn ghost sm" data-kidsay="${esc(r.lines[0])}">🔊 اسمعها</button>
+        </div>`).join("")}
+      </div>
+      <h2 class="kid-h">اكتبي</h2>
+      <div class="kid-writes">
+        ${data.writing.map(w => `<div class="kid-write"><p>${w.prompt}</p><small class="muted">${w.hint}</small></div>`).join("")}
+      </div>`;
+  }
+
+  return `
+  <section class="kids">
+    <div class="kids-head">
+      <div class="kids-title">
+        <div class="kids-top"><h1>مساحة الأطفال</h1><a class="kid-back" href="#/today">رجوع</a></div>
+        <p>${data.intro}</p>
+      </div>
+      <div class="kids-bear" data-bearpoke="kids">${bearSVG({ size: 104, mood: "cheer", stage: 1 })}</div>
+    </div>
+    ${tabs}
+    ${body}
+    ${kidGame ? `<div class="kid-game card"><p>اسمعي الكلمة واختاري الصورة</p><div class="game-options">${kidGame.options.map(o => `<button class="game-opt" data-gameans="${o.w}"><span>${o.emoji}</span></button>`).join("")}</div><button class="btn ghost sm" data-kidgame="${kidGame.age}">سؤال تاني</button></div>` : ""}
+  </section>`;
+};
+
+/* ---------------- التحدي اليومي ---------------- */
+
+views.challenge = () => {
+  const ch = challengeOfDay(dayKey());
+  const done = store.challengeDone();
+  if (done) {
+    return `
+    <section class="challenge">
+      <div class="page-head"><div><h1>تحدي النهاردة</h1><p class="muted">${ch.title}</p></div></div>
+      <div class="card done-card">
+        <span class="big-emoji">✅</span>
+        <h2>خلصتيه</h2>
+        <p class="muted">النقطة اتضافت. تحدي بكرة مختلف.</p>
+        <a class="btn ghost wide" href="#/today">رجوع للنهاردة</a>
+      </div>
+    </section>`;
+  }
+  return `
+  <section class="challenge">
+    <div class="page-head"><div><h1>تحدي النهاردة</h1><p class="muted">${ch.title} · ٥ دقايق</p></div></div>
+    <div class="card qcard">
+      ${ch.audio ? `<button class="btn ghost sm" data-speak="${esc(ch.audio)}">🔊 اسمعيها</button>` : ""}
+      <p class="qtext ${ch.ltr ? "ltr" : ""}">${esc(ch.prompt)}</p>
+      ${ch.hint ? `<p class="muted small">${ch.hint}</p>` : ""}
+      ${ch.options ? `<div class="opts">
+        ${ch.options.map((o, i) => `<button class="opt ${ch.ltr ? "ltr" : ""}" data-chal-ans="${i}">${esc(o)}</button>`).join("")}
+      </div>` : `<button class="btn primary wide" data-chal-say>قريتها بصوت عالي ✓</button>`}
+    </div>
+    <p class="muted small">التحدي بيتغير كل يوم. لو فوتتي يوم، مفيش حاجة بتضيع — بكرة في واحد تاني.</p>
+  </section>`;
+};
+
+/* ---------------- امتحان المرحلة ---------------- */
+
+let quizState = null;
+
+views.quiz = (stageId) => {
+  const s = S();
+  const stages = ROADMAP[s.level];
+  const stage = stages.find(st => st.id === stageId) || stages[0];
+  if (!quizState || quizState.stageId !== stage.id) {
+    quizState = { stageId: stage.id, idx: 0, answers: [], q: buildStageQuiz(s.level, stage) };
+  }
+  const qz = quizState.q;
+
+  if (quizState.idx >= qz.questions.length) {
+    const score = quizState.answers.filter((a, i) => a === qz.questions[i].a).length;
+    const v = quizVerdict(score, qz.questions.length);
+    const wrongSkills = [...new Set(qz.questions.filter((q, i) => quizState.answers[i] !== q.a).map(q => q.skill))];
+    const review = stage.items.filter(it => wrongSkills.includes(it.skill));
+    return `
+    <section class="quiz">
+      <div class="page-head"><div><h1>نتيجة ${stage.title}</h1><p class="muted">${v.title}</p></div></div>
+      <div class="card quiz-result">
+        <div class="score ${score / qz.questions.length >= .75 ? "good" : score / qz.questions.length >= .5 ? "mid" : "low"}">${ar(score)} / ${ar(qz.questions.length)}</div>
+        <p>${v.line}</p>
+        ${review.length ? `<div class="review">
+          <strong>اللي محتاج مراجعة</strong>
+          ${review.map(it => `<a class="review-item" href="${it.url || "#/roadmap"}" target="${it.url ? "_blank" : "_self"}" rel="noopener">
+            <span class="task-skill" style="color:${SKILLS[it.skill].color}">${SKILLS[it.skill].icon} ${SKILLS[it.skill].ar}</span>
+            <span>${it.title}</span>
+          </a>`).join("")}
+        </div>` : `<p class="muted small">مفيش حاجة واضحة محتاجة مراجعة.</p>`}
+        <div class="quiz-actions">
+          <button class="btn ghost" data-quiz-retry="${stage.id}">عيدي الامتحان</button>
+          <a class="btn primary" href="#/roadmap">الرودماب</a>
+        </div>
+      </div>
+    </section>`;
+  }
+
+  const q = qz.questions[quizState.idx];
+  return `
+  <section class="quiz">
+    <div class="page-head"><div><h1>${stage.title}</h1><p class="muted">سؤال ${ar(quizState.idx + 1)} من ${ar(qz.questions.length)}</p></div></div>
+    <div class="bar"><span style="width:${Math.round((quizState.idx / qz.questions.length) * 100)}%"></span></div>
+    <div class="card qcard">
+      ${q.audio ? `<button class="btn ghost sm" data-speak="${esc(q.audio)}">🔊 اسمعيها</button>` : ""}
+      <p class="qtext ${q.ltr ? "ltr" : ""}">${esc(q.question || q.prompt)}</p>
+      ${q.hint ? `<p class="muted small">${q.hint}</p>` : ""}
+      <div class="opts">
+        ${q.options.map((o, i) => `<button class="opt ${q.ltr ? "ltr" : ""}" data-quiz-ans="${i}">${esc(o)}</button>`).join("")}
+      </div>
+    </div>
+    <p class="muted small">مفيش قفل ومفيش وقت. الغلط هنا بيقولك بس ترجعي لإيه.</p>
+  </section>`;
+};
+
+/* ---------------- الإعدادات ---------------- */
+
+views.settings = () => `
+  <section class="settings">
+    <div class="page-head"><div><h1>الإعدادات</h1><p class="muted">حاجات بسيطة، وكلها محفوظة على جهازك.</p></div></div>
+
+    <div class="card name-card">
+      <div class="name-preview">${bearSVG({ size: 72, mood: "happy", stage: 1 })}</div>
+      <label class="field-label" for="bearname">اسم الدب</label>
+      <p class="muted small">اسم التطبيق «${BRAND.appName}» ثابت. الدب بس هو اللي تقدر تسميه.</p>
+      <input id="bearname" class="name-input" type="text" maxlength="16" value="${esc(bearName())}" placeholder="اسم الدب" onfocus="this.select()" />
+      <div class="name-actions">
+        <button class="btn primary" data-savebear>حفظ الاسم</button>
+        <button class="btn ghost" data-resetbear>رجّعه «${BRAND.bearName}»</button>
+      </div>
+      <p class="muted small">الاسم بيظهر في كل مكان بيتكلم فيه الدب.</p>
+    </div>
+
+    <div class="card about-card">
+      <strong>${BRAND.appName} · ${BRAND.tagline}</strong>
+      <p class="muted small">التقدم والكلمات والإعدادات محفوظة في المتصفح على الجهاز ده. لو مسحت بيانات الموقع هترجع من الأول.</p>
+    </div>
+  </section>`;
+
+/* ---------------- الرسم والأحداث ---------------- */
+
+function shell(html) {
+  const r = route().split("/")[0];
+  const s = S();
+  return `
+  <header class="app-header">
+    <div class="header-inner">
+      <a class="brand" href="#/today">
+        <span class="brand-bear" data-bearpoke="header">${bearSVG({ size: 46, mood: "idle", stage: bearStage(Object.keys(s.done).length) })}</span>
+        <span class="brand-text"><strong>${BRAND.appName}</strong><span>${BRAND.tagline}</span></span>
+      </a>
+      <div class="header-actions">
+        ${s.level ? `<button class="chip-level" data-go="start">${levelObj(s.level).name}</button>` : ""}
+        <a class="kids-btn" href="#/kids" aria-label="قسم الأطفال">أطفال</a>
+        <a class="gear-btn" href="#/settings" aria-label="الإعدادات">⚙️</a>
+      </div>
+    </div>
+  </header>
+  <main>${html}</main>
+  <nav class="bottom-nav">
+    ${NAV.map(n => `<a class="nav-item ${r === n.id ? "on" : ""}" href="#/${n.id}"><span>${n.icon}</span><small>${n.label}</small></a>`).join("")}
+  </nav>`;
+}
+
+async function render() {
+  const r = route();
+  const [base, param] = r.split("/");
+  document.body.classList.toggle("kids-mode", base === "kids");
+  if (!S().level && !["start", "test", "kids"].includes(base)) { location.hash = "#/start"; return; }
+  if (base === "today") await ensureDaily();
+  let html;
+  if (base === "quiz") html = views.quiz(param);
+  else if (base === "challenge") html = views.challenge();
+  else html = (views[base] || views.today)();
+  appEl.innerHTML = shell(html);
+}
+
+function toast(msg) {
+  let el = document.querySelector(".toast");
+  if (!el) { el = document.createElement("div"); el.className = "toast"; document.body.appendChild(el); }
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove("show"), 4200);
+}
+
+function celebrate() {
+  const el = document.createElement("div");
+  el.className = "confetti";
+  for (let i = 0; i < 26; i++) {
+    const s = document.createElement("span");
+    s.style.left = Math.random() * 100 + "%";
+    s.style.animationDelay = (Math.random() * 0.9).toFixed(2) + "s";
+    s.style.background = ["#f59e0b", "#ef7d57", "#5b5bd6", "#2f9e6e", "#eab308"][i % 5];
+    el.appendChild(s);
+  }
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+/* popup الكلمة */
+async function showWord(word, display) {
+  const label = display || word;
+  const existing = S().vocab[word];
+  const meaning = existing ? existing.ar : (GLOSSARY[word] || "");
+  const sheet = document.createElement("div");
+  sheet.className = "sheet";
+  sheet.innerHTML = `
+    <div class="sheet-card">
+      <div class="sheet-top"><strong>${esc(label)}</strong><button class="sheet-close">✕</button></div>
+      <button class="btn ghost sm" data-sheet-say>🔊 اسمعيها</button>
+      ${meaning
+        ? `<p class="sheet-mean">${esc(meaning)}</p><p class="muted small">من القاموس المصغّر</p>`
+        : `<label class="muted small" for="sheet-input">اكتبي معناها بكلماتك — ده اللي هيرجعلك في المراجعة</label>
+           <input id="sheet-input" class="sheet-input" placeholder="المعنى بالعربي" />`}
+      <button class="btn primary wide" id="sheet-save">${existing ? "محفوظة في قاموسك ✓" : "حفظ في قاموسك"}</button>
+    </div>`;
+  document.body.appendChild(sheet);
+  const close = () => sheet.remove();
+  sheet.querySelector(".sheet-close").onclick = close;
+  sheet.onclick = e => { if (e.target === sheet) close(); };
+  sheet.querySelector("[data-sheet-say]").onclick = () => tts.speak(label);
+  sheet.querySelector("#sheet-save").onclick = async () => {
+    if (!S().vocab[word]) {
+      const typed = sheet.querySelector("#sheet-input")?.value?.trim() || "";
+      await store.addWord(label, meaning || typed);
+      toast("اتحفظت في قاموسك");
+    }
+    close();
+  };
+}
+
+/* ---------------- الأحداث ---------------- */
+
+document.addEventListener("click", async (e) => {
+  const t = e.target;
+  const closest = sel => t.closest(sel);
+
+  if (closest("[data-savebear]")) {
+    const input = document.querySelector("#bearname");
+    const name = (input?.value || "").trim().replace(/\s+/g, " ").slice(0, 16);
+    if (!name) { toast("اكتب اسم الأول."); return; }
+    await store.setBearName(name);
+    toast(`بقى اسمه ${name}.`);
+    bearSay("poke");
+    render();
+    return;
+  }
+  if (closest("[data-resetbear]")) {
+    await store.resetBearName();
+    toast(`رجع ${BRAND.bearName}.`);
+    render();
+    return;
+  }
+
+  const poke = closest("[data-bearpoke]");
+  if (poke) { bearSay("poke", poke); return; }
+
+  const nav = closest("[data-go]");
+  if (nav) { location.hash = "#/" + nav.dataset.go; return; }
+
+  const levelBtn = closest("[data-level]");
+  if (levelBtn) {
+    await store.setLevel(levelBtn.dataset.level);
+    await store.setDaily([]);
+    location.hash = "#/today";
+    render();
+    return;
+  }
+
+  const setLevel = closest("[data-setlevel]");
+  if (setLevel) {
+    await store.setLevel(setLevel.dataset.setlevel);
+    await store.setDaily([]);
+    location.hash = "#/today";
+    render();
+    return;
+  }
+
+  const daily = closest("[data-daily]");
+  if (daily) {
+    const id = daily.dataset.daily;
+    const wasDone = S().daily.done.includes(id);
+    if (!wasDone) {
+      await store.setDone(id, true);
+      await store.completeDaily(id);
+      await store.touchStreak();
+      toast(pick(MSG.task));
+      const streak = S().streak;
+      if (store.dailyAllDone()) { toast(pick(MSG.day)); bearSay("day"); }
+      else bearSay("task");
+      if ([3, 7, 14, 30].includes(streak.count)) setTimeout(() => bearSay("streak"), 1400);
+    } else {
+      await store.setDone(id, false);
+      await store.uncompleteDaily(id);
+    }
+    render();
+    return;
+  }
+
+  const tick = closest("[data-item]");
+  if (tick) {
+    const id = tick.dataset.item;
+    const now = Date.now();
+    window.__lastToggle = window.__lastToggle || {};
+    if (window.__lastToggle[id] && now - window.__lastToggle[id] < 350) return;
+    window.__lastToggle[id] = now;
+    await store.toggleDone(id);
+    render();
+    return;
+  }
+
+  const sentence = closest("[data-sentence]");
+  if (sentence) {
+    readIdx = Number(sentence.dataset.sentence);
+    readState = { status: "idle", result: null, heard: "", error: "" };
+    render();
+    return;
+  }
+
+  const speak = closest("[data-speak]");
+  if (speak) { tts.speak(speak.dataset.speak); return; }
+
+  const w = closest(".w");
+  if (w) { showWord(w.dataset.word, w.textContent); return; }
+
+  const wchip = closest("[data-say]");
+  if (wchip) { tts.speak(wchip.dataset.say); return; }
+
+  if (closest("[data-record]")) {
+    if (!asr.supported) return;
+    if (readState.status === "listening" && window.__rec) { window.__rec.stop(); return; }
+    const rec = asr.create({ lang: "en-US" });
+    window.__rec = rec;
+    readState = { status: "listening", result: null, heard: "", error: "" };
+    render();
+    rec.onresult = ev => {
+      let text = "";
+      for (let i = 0; i < ev.results.length; i++) text += " " + ev.results[i][0].transcript;
+      readState.heard = text.trim();
+    };
+    rec.onerror = ev => {
+      const map = {
+        "not-allowed": "الميكروفون مقفول. اسمحي للموقع بالميك من إعدادات المتصفح وجرّبي تاني.",
+        "no-speech": "مسمعتش حاجة. قرّبي الميك وجرّبي تاني.",
+        "network": "التعرّف على الكلام محتاج إنترنت، والاتصال مش متاح دلوقتي.",
+        "audio-capture": "مفيش ميكروفون متاح على الجهاز ده."
+      };
+      readState = { status: "idle", result: null, heard: "", error: map[ev.error] || "حصلت مشكلة في التسجيل. جرّبي تاني." };
+      render();
+    };
+    rec.onend = () => {
+      const sentenceText = SENTENCES[lvl()][readIdx % SENTENCES[lvl()].length];
+      if (readState.heard) {
+        readState = { status: "done", result: compareSpeech(sentenceText, readState.heard), heard: readState.heard, error: "" };
+      } else if (!readState.error) {
+        readState = { status: "idle", result: null, heard: "", error: "مسمعتش حاجة. جرّبي تاني." };
+      }
+      render();
+    };
+    try { rec.start(); } catch (err) { readState.error = "مش قادر أبدأ التسجيل. جرّبي تحديث الصفحة."; render(); }
+    return;
+  }
+
+  if (closest("[data-startreview]")) {
+    reviewQueue = store.dueWords().map(w => w.w);
+    reviewShow = false;
+    render();
+    return;
+  }
+  if (closest("[data-endreview]")) { reviewQueue = null; render(); return; }
+  if (closest("[data-reveal]")) { reviewShow = true; render(); return; }
+  const grade = closest("[data-grade]");
+  if (grade) {
+    const word = reviewQueue[0];
+    await store.gradeWord(word, grade.dataset.grade);
+    reviewQueue.shift();
+    if (grade.dataset.grade === "again") reviewQueue.push(word);
+    reviewShow = false;
+    if (!reviewQueue.length) toast("خلصتي المراجعة. الكلمات هترجع في وقتها.");
+    render();
+    return;
+  }
+  const del = closest("[data-delword]");
+  if (del) { await store.removeWord(del.dataset.delword); render(); return; }
+
+  if (closest("[data-earplay]")) {
+    const item = EAR[lvl()][earIdx % EAR[lvl()].length];
+    tts.speak(item.text, { rate: 0.92 });
+    return;
+  }
+  if (closest("[data-eartext]")) { earShown.text = true; render(); return; }
+  if (closest("[data-earqs]")) { earShown.questions = true; render(); return; }
+  if (closest("[data-earnext]")) { earIdx++; earShown = { text: false, questions: false }; render(); return; }
+  const earAns = closest("[data-earans]");
+  if (earAns) {
+    const [qi, oi] = earAns.dataset.earans.split(":").map(Number);
+    const q = EAR[lvl()][earIdx % EAR[lvl()].length].questions[qi];
+    earAns.classList.add(oi === q.a ? "right" : "wrong");
+    if (oi !== q.a) earAns.parentElement.querySelectorAll(".opt")[q.a].classList.add("right");
+    return;
+  }
+
+  const ans = closest("[data-ans]");
+  if (ans) {
+    testAnswers[testIdx] = Number(ans.dataset.ans);
+    if (testIdx + 1 >= TEST.length) { testDone = true; await store.setTestResult(testAnswers.filter((a, i) => a === TEST[i].a).length); }
+    else testIdx++;
+    render();
+    return;
+  }
+
+  if (closest("[data-chal-say]")) {
+    const pts = await store.completeChallenge();
+    toast(`تحدي خلص. عندك ${ar(pts)} نقطة.`);
+    render();
+    return;
+  }
+  const chalAns = closest("[data-chal-ans]");
+  if (chalAns) {
+    const ch = challengeOfDay(dayKey());
+    const ok = Number(chalAns.dataset.chalAns) === ch.a;
+    if (ok) {
+      const pts = await store.completeChallenge();
+      celebrate();
+      toast(`صح. نقطة جديدة — بقى عندك ${ar(pts)}.`);
+      render();
+    } else {
+      chalAns.classList.add("wrong");
+      toast("مش دي. جرّبي تاني، مفيش حاجة بتتحسب عليكي.");
+    }
+    return;
+  }
+  const quizAns = closest("[data-quiz-ans]");
+  if (quizAns) {
+    quizState.answers[quizState.idx] = Number(quizAns.dataset.quizAns);
+    quizState.idx++;
+    if (quizState.idx >= quizState.q.questions.length) {
+      const score = quizState.answers.filter((a, i) => a === quizState.q.questions[i].a).length;
+      await store.saveQuiz(quizState.stageId, score, quizState.q.questions.length);
+    }
+    render();
+    return;
+  }
+  if (closest("[data-quiz-retry]")) { quizState = null; render(); return; }
+
+  const age = closest("[data-age]");
+  if (age) { await store.setKidsAge(age.dataset.age); render(); return; }
+
+  if (closest("[data-bearplay]")) {
+    if (bearQuiz) tts.speak(bearQuiz.target.w, { rate: 0.75 });
+    return;
+  }
+  if (closest("[data-bearnext]")) {
+    bearQuiz = makeBearQuiz(S().kids.age);
+    render();
+    return;
+  }
+  const bearAns = closest("[data-bearans]");
+  if (bearAns && bearQuiz) {
+    if (bearAns.dataset.bearans === bearQuiz.target.w) {
+      bearQuiz.result = "ok";
+      celebrate();
+      bearSay("kids", document.querySelector(".bear-game-bear"));
+      render();
+    } else {
+      bearAns.classList.add("wrong");
+      toast("مش دي. جرّب تاني — بيبو مش مستعجل.");
+    }
+    return;
+  }
+
+  const kidsay = closest("[data-kidsay]");
+  if (kidsay) { tts.speak(kidsay.dataset.kidsay, { rate: 0.85 }); return; }
+
+  const kidword = closest("[data-kidword]");
+  if (kidword) { tts.speak(kidword.dataset.kidword, { rate: 0.8 }); return; }
+
+  const rhyme = closest("[data-rhyme]");
+  if (rhyme) {
+    const r = KIDS[S().kids.age].rhymes[Number(rhyme.dataset.rhyme)];
+    tts.speak(r.lines.join(" "), { rate: 0.8 });
+    return;
+  }
+
+  const letter = closest("[data-letter]");
+  if (letter) {
+    const a = KIDS[S().kids.age].alphabet.find(x => x.l === letter.dataset.letter);
+    tts.speak(`${a.l}. ${a.w}.`, { rate: 0.75 });
+    return;
+  }
+
+  const game = closest("[data-kidgame]");
+  if (game) {
+    const ageKey = S().kids.age;
+    const pool = KIDS[ageKey].words.slice();
+    const options = pool.sort(() => Math.random() - 0.5).slice(0, 3);
+    kidGame = { age: game.dataset.kidgame, options };
+    tts.speak(options[0].w, { rate: 0.75 });
+    render();
+    return;
+  }
+  const gameAns = closest("[data-gameans]");
+  if (gameAns && kidGame) {
+    const ok = gameAns.dataset.gameans === kidGame.options[0].w;
+    gameAns.classList.add(ok ? "right" : "wrong");
+    toast(ok ? "برافو! 🎉" : "قربتي. جرّبي تاني 🤍");
+    return;
+  }
+});
+
+document.addEventListener("submit", async (e) => {
+  if (e.target.matches("[data-addword]")) {
+    e.preventDefault();
+    const input = e.target.querySelector("input");
+    const word = input.value.trim().toLowerCase().replace(/[^a-z']/g, "");
+    if (!word) return;
+    const meaning = GLOSSARY[word] || "";
+    await store.addWord(word, meaning);
+    input.value = "";
+    toast("اتضافت. هترجعلك في المراجعة.");
+    render();
+  }
+});
+
+window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
+
+/* تشغيل */
+(async function boot() {
+  document.title = `${BRAND.appName} — ${BRAND.tagline}`;
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+  await store.init();
+  if (!location.hash) location.hash = S().level ? "#/today" : "#/start";
+  render();
+})();

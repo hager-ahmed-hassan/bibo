@@ -1,0 +1,19 @@
+{
+  "name": "بيبو — إنجليزي كل يوم",
+  "short_name": "بيبو",
+  "description": "خطوات صغيرة كل يوم لتعلم الإنجليزي: مهام يومية، رودماب حسب مستواك، قراءة بصوت عالي، استماع، ومراجعة كلمات.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f8f5f0",
+  "theme_color": "#5b5bd6",
+  "categories": ["education", "productivity"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
