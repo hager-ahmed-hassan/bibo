@@ -1,5 +1,5 @@
 /* Service worker: بيخلي الموقع يفتح من غير نت بعد أول زيارة. */
-const CACHE = "bibo-v4";
+const CACHE = "bibo-v5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -61,7 +61,7 @@ self.addEventListener("fetch", event => {
           const copy = res.clone();
           caches.open(CACHE).then(c => c.put(req, copy));
           return res;
-        }).catch(() => caches.match(req))
+        }).catch(() => caches.match(req).then(hit => hit || caches.match(new URL(req.url).pathname)))
       );
       return;
     }
